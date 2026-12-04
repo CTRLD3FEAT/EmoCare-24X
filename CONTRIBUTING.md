@@ -13,7 +13,7 @@ npm run dev                  # http://localhost:3000
 
 **Workflow** (`main` is protected — always via PR):
 ```bash
-git checkout master && git pull origin master
+git checkout main && git pull origin main
 git checkout -b yourname/task      # e.g. sara/tts-fix
 git commit -am "Short imperative message"
 git push origin yourname/task      # then open a PR on GitHub → get 1 review → merge
