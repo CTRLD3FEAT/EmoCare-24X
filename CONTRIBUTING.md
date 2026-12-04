@@ -11,7 +11,7 @@ npm run dev                  # http://localhost:3000
 
 > 🚫 **Never commit `.env.local`** — it's git-ignored. Only `.env.example` is tracked.
 
-**Workflow** (`master` is protected — always via PR):
+**Workflow** (`main` is protected — always via PR):
 ```bash
 git checkout master && git pull origin master
 git checkout -b yourname/task      # e.g. sara/tts-fix
