@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --sand: 48 30% 93%;      /* #F6F1E9 */
+    --sand-fg: 0 0% 100%;
+    --ink: 193 37% 12%;      /* #1F2D2E */
+    --ink-fg: 0 0% 100%;
+    --muted: 187 10% 37%;    /* #5B6B6C */
+    --muted-fg: 187 10% 37%;
+    --teal: 178 48% 33%;     /* #2A7F7B */
+    --teal-fg: 0 0% 100%;
+    --deep-teal: 178 54% 23%; /* #1D5E5B */
+    --deep-teal-fg: 0 0% 100%;
+    --mist: 174 33% 89%;     /* #D8EEEB */
+    --mist-fg: 193 37% 12%;
+    --border: 36 24% 88%;    /* #E3DACb */
+    --border-fg: 193 37% 12%;
+    --risk-low: 154 38% 49%; /* #5FA38A */
+    --risk-moderate: 36 73% 57%; /* #E0A93B */
+    --risk-high: 12 68% 61%; /* #E07A5F */
+    --risk-critical: 346 55% 47%; /* #B5446E */
+  }
+
+  .dark {
+    --sand: 197 44% 8%;      /* #121C1F */
+    --sand-fg: 162 25% 93%;  /* #E8F0EF */
+    --ink: 162 25% 93%;
+    --ink-fg: 197 44% 8%;
+    --muted: 179 13% 64%;    /* #9FB3B2 */
+    --muted-fg: 179 13% 64%;
+    --teal: 179 49% 64%;     /* #5BBFB8 */
+    --teal-fg: 197 44% 8%;
+    --deep-teal: 179 66% 71%; /* #8AD9D3 */
+    --deep-teal-fg: 197 44% 8%;
+    --mist: 179 42% 15%;     /* #1F3D3C */
+    --mist-fg: 162 25% 93%;
+    --border: 180 20% 20%;   /* #2B3F43 */
+    --border-fg: 162 25% 93%;
+  }
+}
+
+@layer base {
+  * { border-color: hsl(var(--border)); }
+  body {
+    background-color: hsl(var(--sand));
+    color: hsl(var(--ink));
+    font-family: 'Noto Sans', 'Noto Sans Sinhala', 'Noto Sans Tamil', system-ui, sans-serif;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-[hsl(var(--teal))] hover:bg-[hsl(var(--deep-teal))] text-white font-semibold py-3 px-6 rounded-full transition-all duration-200 shadow-sm;
+  }
+  .btn-secondary {
+    @apply bg-white hover:bg-[hsl(var(--mist))] text-[hsl(var(--ink))] border border-[hsl(var(--border))] font-semibold py-3 px-6 rounded-full transition-all duration-200;
+  }
+  .card {
+    @apply bg-white rounded-2xl shadow-sm border border-[hsl(var(--border))] p-6;
+  }
+  .help-bar {
+    @apply bg-[hsl(var(--mist))] text-[hsl(var(--mist-fg))] px-4 py-3 rounded-xl text-sm;
+  }
+}
+
+.risk-low { background-color: hsl(var(--risk-low)); }
+.risk-moderate { background-color: hsl(var(--risk-moderate)); }
+.risk-high { background-color: hsl(var(--risk-high)); }
+.risk-critical { background-color: hsl(var(--risk-critical)); }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: hsl(var(--mist)); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: hsl(var(--muted)); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: hsl(var(--teal)); }
