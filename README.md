@@ -56,5 +56,5 @@ WhatsApp Business API → SMS/USSD fallback → IVR phone line, and more.
 Full phased plan in [ROADMAP.md](ROADMAP.md).
 
 ## Credits
-Built for AI Kasthiram by GDG Sri Lanka community.
+Built By Humans for the Sake of Humanity :heart: 
 Powered by Google Gemini API.
