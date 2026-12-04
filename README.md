@@ -6,6 +6,8 @@
 ## Overview
 24X makes mental health crisis support accessible through AI-powered conversations in Sinhala, Tamil, and English with culturally-aware responses.
 
+> 🤝 **Team member?** Read [CONTRIBUTING.md](CONTRIBUTING.md) for access, setup, and the pull-request workflow.
+
 ## Problem
 - 70%+ call abandonment rate on Sri Lankan suicide hotlines
 - Mental health services are English-first, excluding 98% of population
