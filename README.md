@@ -57,4 +57,4 @@ Full phased plan in [ROADMAP.md](ROADMAP.md).
 
 ## Credits
 Built By Humans for the Sake of Humanity :heart: 
-Powered by Google Gemini API.
+<br>Powered by Google Gemini API.</br>
