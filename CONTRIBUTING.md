@@ -19,5 +19,4 @@ git commit -am "Short imperative message"
 git push origin yourname/task      # then open a PR on GitHub → get 1 review → merge
 ```
 
-**Rules of thumb:** branch per task · one logical commit at a time · no secrets in diffs ·
-keep `/voice` working in Firefox (use Hold-to-Talk / text, not Chrome-only mic).
+**Rules of thumb:** branch per task · one logical commit at a time · no secrets in diffs · keep the main sane · have fun. 
