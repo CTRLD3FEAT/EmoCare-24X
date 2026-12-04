@@ -7,6 +7,7 @@
 24X makes mental health crisis support accessible through AI-powered conversations in Sinhala, Tamil, and English with culturally-aware responses.
 
 > 🤝 **Team member?** Read [CONTRIBUTING.md](CONTRIBUTING.md) for access, setup, and the pull-request workflow.
+> 🗺️ **Roadmap:** see [ROADMAP.md](ROADMAP.md) for what's shipped, what's next, and how we maintain it.
 
 ## Problem
 - 70%+ call abandonment rate on Sri Lankan suicide hotlines
@@ -51,9 +52,8 @@ npm run dev
 - **Post-Crisis:** Safety plan generation and follow-up scheduling
 
 ## Future Roadmap
-- Phase 2: WhatsApp Business API integration
-- Phase 3: SMS/USSD fallback for feature phones
-- Phase 4: IVR phone line for non-digital users
+WhatsApp Business API → SMS/USSD fallback → IVR phone line, and more.
+Full phased plan in [ROADMAP.md](ROADMAP.md).
 
 ## Credits
 Built for AI Kasthiram by GDG Sri Lanka community.
