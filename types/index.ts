@@ -8,6 +8,12 @@ export type Language = 'en' | 'si' | 'ta'
 // Risk tiers
 export type RiskTier = 'low' | 'moderate' | 'high' | 'critical'
 
+// Distress trajectory across multi-turn conversation
+export type DistressTrajectory = 'improving' | 'stable' | 'escalating'
+
+// Non-identifying client-side voice pacing cue
+export type VoiceProsodyCue = 'steady' | 'rapid_agitated' | 'slow_fatigued' | 'hesitant_paused'
+
 // Conversation states
 export type ConversationState =
   | 'greeting'
@@ -26,6 +32,11 @@ export interface Message {
   content: string
   timestamp: Date
   language: Language
+}
+
+export interface ChatHistoryTurn {
+  role: 'user' | 'assistant' | 'system'
+  content: string
 }
 
 // Conversation session
@@ -47,9 +58,13 @@ export interface CrisisAnalysis {
   intent: string
   riskTier: RiskTier
   riskScore: number // 0-100
+  trajectory?: DistressTrajectory
   factors: RiskFactors
   recommendations: string[]
   emergencyRequired: boolean
+  matchedSignals?: string[]
+  implicitSignals?: string[]
+  protectiveFactors?: string[]
 }
 
 export interface RiskFactors {
@@ -72,7 +87,7 @@ export interface ResourceDoc {
   content: string
   embedding?: number[]
   meta: {
-    region?: string // e.g., 'colombo', 'gampaha', 'kandy', 'galle', 'jaffna'
+    region?: string
     tags: string[]
     contact?: string
     address?: string

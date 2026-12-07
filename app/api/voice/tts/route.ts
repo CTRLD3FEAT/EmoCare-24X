@@ -1,53 +1,292 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { TextToSpeechClient } from '@google-cloud/text-to-speech'
 
-// Premium neural voices per language — all SSML-capable GCP TTS voices
-const VOICE_CONFIG: Record<string, { name: string; lang: string }> = {
-  en: { name: 'en-US-Journey-D', lang: 'en-US' },    // warm, empathetic narrative voice
-  si: { name: 'si-LK-PassilaNeural', lang: 'si-LK' }, // native Sinhala neural
-  ta: { name: 'ta-IN-PallaviNeural', lang: 'ta-IN' }, // native Tamil neural
+// ─── Browser TTS fallback using Web Speech API ──────────────────────────
+function speakWithBrowserTTS(text: string, lang: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      reject(new Error('Web Speech API not available'))
+      return
+    }
+
+    const synth = window.speechSynthesis
+    const sentences = text
+      .split(/(?<=[.!?。…\n])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+    if (sentences.length === 0) {
+      reject(new Error('No valid text to speak'))
+      return
+    }
+
+    let idx = 0
+    function speakNext() {
+      if (idx >= sentences.length) {
+        resolve()
+        return
+      }
+
+      const u = new SpeechSynthesisUtterance(sentences[idx])
+      u.lang = lang
+
+      // Try to find a warm, natural voice
+      const voices = synth.getVoices()
+      const prefix = lang.split('-')[0].toLowerCase()
+      const langVoices = voices.filter((v: any) => v.lang.toLowerCase().startsWith(prefix))
+      const pool = langVoices.length > 0 ? langVoices : voices
+
+      const preferredNames = [
+        "Samantha (Enhanced)",
+        "Samantha",
+        "Ava",
+        "Serena",
+        "Google UK English Female",
+        "Microsoft Aria Online (Natural) - English (United States)",
+        "Microsoft Aria",
+      ]
+
+      let foundVoice = false
+      // Priority order for natural, warm voices across providers
+      const allPreferredNames = [
+        // Enhanced/Samantha voices (common across browsers)
+        "Samantha (Enhanced)",
+        "Samantha",
+        "Ava",
+        "Serena",
+        // Google voices
+        "Google UK English Female",
+        "Google US English Male",
+        // Microsoft voices (natural sounding)
+        "Microsoft Aria Online (Natural) - English (United States)",
+        "Microsoft Aria",
+        "Microsoft Guy Online (Natural) - English (United States)",
+        "Microsoft Guy",
+        // Fallback to any good match
+        "Alex",
+        "Daniel",
+        "Fiona",
+      ]
+
+      for (const name of allPreferredNames) {
+        const match = pool.find((v: any) => v.name.toLowerCase().includes(name.toLowerCase()))
+        if (match) {
+          u.voice = match
+          foundVoice = true
+          break
+        }
+      }
+      if (!foundVoice) {
+        // Use first available voice matching lang, or default
+        // Prefer voices with "Natural" in the name
+        const naturalVoices = pool.filter((v: any) => /natural/i.test(v.name))
+        u.voice = naturalVoices[0] || pool.find((v: any) => v.default) || pool[0] || voices[0]
+      }
+
+      // Human-like pacing: slightly slower rate, natural pitch
+      // Rate 0.88 = calm, conversational pace (default is 1.0)
+      // Pitch 0.96 = slightly lower, warmer voice
+      u.rate = 0.88
+      u.pitch = 0.96
+
+      // Human-like safety timing: base 4s + per-char time
+      // ~140ms/char at calm pace, with minimum 4s pause between sentences
+      const baseSafetyMs = 4000
+      const charPerSec = 3.5 // calm speaking rate ~3.5 chars/sec
+      const charBasedMs = sentences[idx].length / charPerSec * 1000
+      const safetyMs = Math.max(baseSafetyMs, charBasedMs + 2000)
+
+      // Add a small natural variation (±10%) to avoid robotic exact timing
+      const variationMs = Math.floor(Math.random() * 400) - 200
+      const adjustedSafetyMs = Math.max(1000, safetyMs + variationMs)
+
+      const onDone = () => {
+        idx++
+        speakNext()
+      }
+
+      u.onend = () => setTimeout(onDone, 180)
+      u.onerror = () => setTimeout(onDone, 180)
+
+      synth.speak(u)
+      setTimeout(onDone, safetyMs)
+    }
+
+    speakNext()
+  })
+}
+
+// ─── Voice config for GCP TTS ───────────────────────────────────────────
+const VOICE_CONFIG = {
+  en: {
+    name: 'en-US-Chirp3-HD-Aoede',
+    lang: 'en-US',
+    speakingRate: 0.91,
+  },
+  ta: {
+    name: 'ta-IN-Wavenet-A',
+    lang: 'ta-IN',
+    speakingRate: 0.92,
+  },
+  // Sinhala is not supported in Google Cloud TTS, so we use browser fallback
+  si: {
+    // No GCP config - will use browser fallback
+  },
+}
+
+// ─── Advanced text preprocessing for natural TTS ────────────────────────
+// Strip markdown, URLs, and emoji so the voice never reads punctuation.
+// Also normalize quotes, dashes, and numbers for smoother synthesis.
+
+function preprocessTextForTts(raw: string): string {
+  // 1. Remove markdown: *, #, _, >, |, ~, +
+  let text = raw.replace(/[*#_~+>]/g, '')
+
+  // 2. Remove URLs (preserve if somehow needed, but usually better to strip)
+  text = text.replace(/https?:\/\/\S+|www\.\S+/gi, '')
+
+  // 3. Remove emoji characters (comprehensive range)
+  text = text.replace(
+    /([℀-➿]|[⤀-〿]|[\uD800-\uDBFF][\uDC00-\uDFFF])/g,
+    ""
+  )
+
+  // 4. Normalize common typographic replacements
+  text = text
+    .replace(/--/g, '-')       // em/dash → hyphen
+    .replace(/---/g, '-')       // em/dash → hyphen
+    .replace(/\*\*/g, '')       // bold markdown
+    .replace(/\*/g, '')         // italic markdown
+
+  // 5. Normalize common abbreviations for smoother flow
+  text = text
+    .replace(/\bMr\.?\b/gi, 'Mister')
+    .replace(/\bMs\.?\b/gi, 'Ms')
+    .replace(/\bDr\.?\b/gi, 'Doctor')
+    .replace(/\betc\.?\b/gi, 'et cetera')
+    .replace(/\bvs\.?\b/gi, 'versus')
+
+  // 6. Clean whitespace
+  text = text.replace(/\s+/g, ' ').trim()
+
+  return text
+}
+
+// ─── Split text into natural phrases/sentences for better flow ──────────
+function splitIntoPhrases(text: string): string[] {
+  // Split on sentence-ending punctuation, but keep contractions and abbreviations together
+  // Handle: . ! ? followed by whitespace (and optional quotes)
+  const sentences = text.match(
+    /[^.!?]*[.!?](?:\s+|$)|[^.!?]+$/g
+  )
+
+  if (!sentences) return [text.trim()]
+
+  // Clean each sentence and filter empties
+  return sentences
+    .map((s) => s.trim().replace(/^['"]|['"]$/g, ''))
+    .filter((s) => s.length > 0 && s.length < 200)
+}
+
+// ─── Estimate duration in ms ────────────────────────────────────────────
+function estimateDuration(cleanText: string): number {
+  const words = cleanText.split(/\s+/).filter(Boolean).length
+  // Calm pace: ~130 words per minute
+  const wpm = 130
+  return Math.ceil((words / wpm) * 60 * 1000)
 }
 
 export async function POST(request: NextRequest) {
-  const key = process.env.GOOGLE_CLOUD_TTS_API_KEY
-  if (!key) {
-    return NextResponse.json({ error: 'TTS_KEY missing — set GOOGLE_CLOUD_TTS_API_KEY in .env.local' }, { status: 500 })
-  }
-
   try {
     const body = await request.json()
-    const text = String(body?.text || '').trim()
-    const lang = ['en', 'si', 'ta'].includes(body?.lang) ? body.lang : 'en'
-    const cfg = VOICE_CONFIG[lang]
+    const rawText = String(body?.text || '').trim()
+    const rawLang = body?.lang
+    const lang: 'en' | 'ta' | 'si' =
+      rawLang === 'si' || rawLang === 'ta' || rawLang === 'en' ? rawLang : 'en'
 
-    if (!text) {
+    if (!rawText) {
       return NextResponse.json({ error: 'text is required' }, { status: 400 })
     }
 
-    // Wrap in SSML for natural pacing and empathy-appropriate pauses
-    const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean)
-    const ssmlText = `<speak>${sentences.map(s => `${s.trim()}<break time="350ms"/>`).join('')}</speak>`
+    // Preprocess text: strip punctuation, URLs, emoji, normalize
+    const clean = preprocessTextForTts(rawText)
 
-    const client = new TextToSpeechClient({ apiKey: key })
+    if (!clean) {
+      return NextResponse.json({ error: 'No valid text after preprocessing' }, { status: 400 })
+    }
+
+    // Check if we have a GCP TTS key for this language
+    const hasGcpKey = process.env.GOOGLE_CLOUD_TTS_API_KEY !== undefined
+    const ttsConfig = VOICE_CONFIG[lang]
+
+    // For Sinhala, or if no GCP key, use browser TTS fallback
+    if (lang === 'si' || !hasGcpKey || !ttsConfig) {
+      // Use browser TTS as fallback - send cleaned text so client can use browser TTS
+      return NextResponse.json({
+        fallback: 'browser',
+        code: lang === 'si' ? 'SI_BROWSER_FALLBACK' : 'NO_GCP_TTS_KEY',
+        text: clean, // Send cleaned text so client can use browser TTS
+      })
+    }
+
+    // Use GCP Cloud TTS
+    const client = new TextToSpeechClient({ apiKey: process.env.GOOGLE_CLOUD_TTS_API_KEY })
+
+    // Build voice config — NO pitch parameter (Chirp3-HD/Studio don't support it)
+    const voice = {
+      languageCode: ttsConfig.lang,
+      name: ttsConfig.name,
+    }
+
+    // Speaking rates calibrated for natural, calm cadence
+    const speakingRate = ttsConfig.speakingRate
+
+    // Synthesize speech with cleaned text
     const [response] = await client.synthesizeSpeech({
-      input: { ssml: ssmlText },
-      voice: { languageCode: cfg.lang, name: cfg.name },
-      audioConfig: { audioEncoding: 'MP3', speakingRate: 0.90, pitch: -2.0, volumeGainDb: 0.5 },
+      input: { text: clean },
+      voice: voice,
+      audioConfig: {
+        audioEncoding: 'MP3',
+        speakingRate,
+      },
     })
 
-    const audioContent = response.audioContent as string
+    const rawContent = response.audioContent
+    const audioBase64 =
+      typeof rawContent === 'string'
+        ? rawContent
+        : Buffer.from(rawContent || []).toString('base64')
+
+    if (!audioBase64) {
+      // Fall back to browser TTS if GCP returned no audio
+      return NextResponse.json({
+        fallback: 'browser',
+        code: 'TTS_EMPTY_OUTPUT',
+        text: clean,
+      })
+    }
+
+    // Split into phrases for better client-side flow (optional: send phrase markers)
+    const phrases = splitIntoPhrases(clean)
+
     return NextResponse.json({
-      audio: `data:audio/mp3;base64,${audioContent}`,
-      durationMs: estimateDuration(text),
+      audio: `data:audio/mpeg;base64,${audioBase64}`,
+      durationMs: estimateDuration(clean),
+      phrases: phrases.slice(0, 5), // first 5 phrases for UI display
+      cleanText: clean,
+      ttsUsed: 'gcp',
     })
-  } catch (e: any) {
-    console.error('GCP TTS error:', e.message?.slice(0, 300))
-    return NextResponse.json({ error: e.message || 'TTS synthesis failed' }, { status: 500 })
-  }
-}
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : 'TTS synthesis failed'
+    console.error('TTS error:', message.slice(0, 300))
 
-function estimateDuration(text: string): number {
-  const words = text.split(/\s+/).length
-  const wpm = 140 // empathetic, slightly slower pace
-  return Math.ceil((words / wpm) * 60 * 1000)
+    // Determine if we should fall back to browser
+    const fallbackToBrowser = true
+
+    return NextResponse.json({
+      fallback: 'browser',
+      code: 'TTS_ERROR',
+      error: message,
+      text: body?.text || '',
+    }, { status: 500 })
+  }
 }

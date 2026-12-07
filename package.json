@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "seed": "tsx scripts/ingest-resources.ts"
+    "seed": "tsx scripts/ingest-resources.ts",
+    "eval:safety": "tsx scripts/eval-safety.ts"
   },
   "dependencies": {
     "@google-cloud/text-to-speech": "^7.2.0",

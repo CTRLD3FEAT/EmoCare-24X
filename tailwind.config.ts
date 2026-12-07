@@ -10,23 +10,55 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        sand:    { DEFAULT: '#F6F1E9', foreground: '#FFFFFF' },
-        ink:     { DEFAULT: '#1F2D2E', foreground: '#FFFFFF' },
-        muted:   { DEFAULT: '#5B6B6C', foreground: '#5B6B6C' },
-        teal:    { DEFAULT: '#2A7F7B', foreground: '#FFFFFF' },
-        'deep-teal': { DEFAULT: '#1D5E5B', foreground: '#FFFFFF' },
-        mist:    { DEFAULT: '#D8EEEB', foreground: '#1F2D2E' },
-        border:  { DEFAULT: '#E3DACb', foreground: '#1F2D2E' },
-        'risk-low':      '#5FA38A',
-        'risk-moderate': '#E0A93B',
-        'risk-high':     '#E07A5F',
-        'risk-critical': '#B5446E',
+        sand: {
+          DEFAULT: 'hsl(var(--sand) / <alpha-value>)',
+          foreground: 'hsl(var(--sand-fg) / <alpha-value>)',
+        },
+        surface: {
+          DEFAULT: 'hsl(var(--surface) / <alpha-value>)',
+          foreground: 'hsl(var(--ink) / <alpha-value>)',
+        },
+        ink: {
+          DEFAULT: 'hsl(var(--ink) / <alpha-value>)',
+          foreground: 'hsl(var(--ink-fg) / <alpha-value>)',
+        },
+        muted: {
+          DEFAULT: 'hsl(var(--muted) / <alpha-value>)',
+          foreground: 'hsl(var(--muted-fg) / <alpha-value>)',
+        },
+        teal: {
+          DEFAULT: 'hsl(var(--teal) / <alpha-value>)',
+          foreground: 'hsl(var(--teal-fg) / <alpha-value>)',
+        },
+        'deep-teal': {
+          DEFAULT: 'hsl(var(--deep-teal) / <alpha-value>)',
+          foreground: 'hsl(var(--deep-teal-fg) / <alpha-value>)',
+        },
+        mist: {
+          DEFAULT: 'hsl(var(--mist) / <alpha-value>)',
+          foreground: 'hsl(var(--mist-fg) / <alpha-value>)',
+        },
+        border: {
+          DEFAULT: 'hsl(var(--border) / <alpha-value>)',
+          foreground: 'hsl(var(--border-fg) / <alpha-value>)',
+        },
+        'risk-low': 'hsl(var(--risk-low) / <alpha-value>)',
+        'risk-moderate': 'hsl(var(--risk-moderate) / <alpha-value>)',
+        'risk-high': 'hsl(var(--risk-high) / <alpha-value>)',
+        'risk-critical': 'hsl(var(--risk-critical) / <alpha-value>)',
       },
       fontFamily: {
-        sans: ['Noto Sans', 'Noto Sans Sinhala', 'Noto Sans Tamil', 'system-ui', 'sans-serif'],
+        sans: [
+          'var(--font-noto-sans)',
+          'var(--font-noto-sinhala)',
+          'var(--font-noto-tamil)',
+          'system-ui',
+          'sans-serif',
+        ],
       },
     },
   },
   plugins: [],
 }
+
 export default config

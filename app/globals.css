@@ -4,66 +4,119 @@
 
 @layer base {
   :root {
-    --sand: 48 30% 93%;      /* #F6F1E9 */
-    --sand-fg: 0 0% 100%;
-    --ink: 193 37% 12%;      /* #1F2D2E */
+    color-scheme: light dark;
+    --sand: 38 40% 94%;         /* #F6F1E9 warm low-glare sand */
+    --sand-fg: 193 37% 12%;
+    --surface: 40 33% 99%;      /* #FDFCFA soft paper white */
+    --ink: 185 20% 15%;         /* #1F2D2E calm high-contrast ink */
     --ink-fg: 0 0% 100%;
-    --muted: 187 10% 37%;    /* #5B6B6C */
-    --muted-fg: 187 10% 37%;
-    --teal: 178 48% 33%;     /* #2A7F7B */
+    --muted: 185 9% 39%;        /* #5B6B6C */
+    --muted-fg: 185 9% 39%;
+    --teal: 177 50% 33%;        /* #2A7F7B */
     --teal-fg: 0 0% 100%;
-    --deep-teal: 178 54% 23%; /* #1D5E5B */
+    --deep-teal: 177 53% 24%;   /* #1D5E5B */
     --deep-teal-fg: 0 0% 100%;
-    --mist: 174 33% 89%;     /* #D8EEEB */
-    --mist-fg: 193 37% 12%;
-    --border: 36 24% 88%;    /* #E3DACb */
-    --border-fg: 193 37% 12%;
-    --risk-low: 154 38% 49%; /* #5FA38A */
-    --risk-moderate: 36 73% 57%; /* #E0A93B */
-    --risk-high: 12 68% 61%; /* #E07A5F */
-    --risk-critical: 346 55% 47%; /* #B5446E */
+    --mist: 172 39% 89%;        /* #D8EEEB */
+    --mist-fg: 185 20% 15%;
+    --border: 37 29% 85%;       /* #E3DACB */
+    --border-fg: 185 20% 15%;
+    --risk-low: 158 27% 51%;    /* #5FA38A */
+    --risk-moderate: 40 73% 55%;/* #E0A93B */
+    --risk-high: 13 68% 63%;    /* #E07A5F */
+    --risk-critical: 338 45% 49%;/* #B5446E */
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not(.light) {
+      --sand: 194 26% 10%;      /* #131D20 low-glare deep slate */
+      --sand-fg: 168 23% 92%;
+      --surface: 194 23% 14%;   /* #1B282C elevated calm surface */
+      --ink: 168 23% 92%;       /* #E5F0EE */
+      --ink-fg: 194 26% 10%;
+      --muted: 178 13% 66%;     /* #9CB1B0 */
+      --muted-fg: 178 13% 66%;
+      --teal: 176 44% 48%;      /* #44B0A9 */
+      --teal-fg: 194 26% 10%;
+      --deep-teal: 176 52% 66%; /* #7AD4CE */
+      --deep-teal-fg: 194 26% 10%;
+      --mist: 178 34% 18%;      /* #1E3D3B */
+      --mist-fg: 168 23% 92%;
+      --border: 189 21% 22%;    /* #2C4044 */
+      --border-fg: 168 23% 92%;
+      --risk-low: 158 35% 46%;
+      --risk-moderate: 40 70% 54%;
+      --risk-high: 13 72% 62%;
+      --risk-critical: 338 56% 58%;
+    }
   }
 
   .dark {
-    --sand: 197 44% 8%;      /* #121C1F */
-    --sand-fg: 162 25% 93%;  /* #E8F0EF */
-    --ink: 162 25% 93%;
-    --ink-fg: 197 44% 8%;
-    --muted: 179 13% 64%;    /* #9FB3B2 */
-    --muted-fg: 179 13% 64%;
-    --teal: 179 49% 64%;     /* #5BBFB8 */
-    --teal-fg: 197 44% 8%;
-    --deep-teal: 179 66% 71%; /* #8AD9D3 */
-    --deep-teal-fg: 197 44% 8%;
-    --mist: 179 42% 15%;     /* #1F3D3C */
-    --mist-fg: 162 25% 93%;
-    --border: 180 20% 20%;   /* #2B3F43 */
-    --border-fg: 162 25% 93%;
+    color-scheme: dark;
+    --sand: 194 26% 10%;
+    --sand-fg: 168 23% 92%;
+    --surface: 194 23% 14%;
+    --ink: 168 23% 92%;
+    --ink-fg: 194 26% 10%;
+    --muted: 178 13% 66%;
+    --muted-fg: 178 13% 66%;
+    --teal: 176 44% 48%;
+    --teal-fg: 194 26% 10%;
+    --deep-teal: 176 52% 66%;
+    --deep-teal-fg: 194 26% 10%;
+    --mist: 178 34% 18%;
+    --mist-fg: 168 23% 92%;
+    --border: 189 21% 22%;
+    --border-fg: 168 23% 92%;
+    --risk-low: 158 35% 46%;
+    --risk-moderate: 40 70% 54%;
+    --risk-high: 13 72% 62%;
+    --risk-critical: 338 56% 58%;
   }
-}
 
-@layer base {
-  * { border-color: hsl(var(--border)); }
+  .light {
+    color-scheme: light;
+  }
+
+  * {
+    border-color: hsl(var(--border));
+  }
+
   body {
     background-color: hsl(var(--sand));
     color: hsl(var(--ink));
-    font-family: 'Noto Sans', 'Noto Sans Sinhala', 'Noto Sans Tamil', system-ui, sans-serif;
+    font-family: var(--font-noto-sans), var(--font-noto-sinhala), var(--font-noto-tamil), system-ui, sans-serif;
+  }
+
+  :where(a:any-link, button, input, textarea, select):focus-visible {
+    outline: 2px solid hsl(var(--teal));
+    outline-offset: 2px;
   }
 }
 
 @layer components {
   .btn-primary {
-    @apply bg-[hsl(var(--teal))] hover:bg-[hsl(var(--deep-teal))] text-white font-semibold py-3 px-6 rounded-full transition-all duration-200 shadow-sm;
+    @apply bg-teal hover:bg-deep-teal text-teal-foreground font-semibold py-3 px-6 rounded-full transition-colors duration-200 shadow-sm;
   }
   .btn-secondary {
-    @apply bg-white hover:bg-[hsl(var(--mist))] text-[hsl(var(--ink))] border border-[hsl(var(--border))] font-semibold py-3 px-6 rounded-full transition-all duration-200;
+    @apply bg-surface hover:bg-mist text-ink border border-border font-semibold py-3 px-6 rounded-full transition-colors duration-200;
   }
   .card {
-    @apply bg-white rounded-2xl shadow-sm border border-[hsl(var(--border))] p-6;
+    @apply bg-surface rounded-2xl shadow-sm border border-border p-6;
   }
   .help-bar {
-    @apply bg-[hsl(var(--mist))] text-[hsl(var(--mist-fg))] px-4 py-3 rounded-xl text-sm;
+    @apply bg-mist text-mist-foreground px-4 py-3 rounded-xl text-sm;
   }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(15 26 28 / 0.55);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .risk-low { background-color: hsl(var(--risk-low)); }
@@ -75,3 +128,23 @@
 ::-webkit-scrollbar-track { background: hsl(var(--mist)); border-radius: 4px; }
 ::-webkit-scrollbar-thumb { background: hsl(var(--muted)); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: hsl(var(--teal)); }
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-ping,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

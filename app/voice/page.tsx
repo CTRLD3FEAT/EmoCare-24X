@@ -2,35 +2,123 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
+import { ArrowLeft, Phone, Mic, MicOff, Send, Shield, Headphones, RotateCcw } from 'lucide-react'
 import { useLanguage } from '@/components/crisis/LanguageProvider'
+import CrisisToolbar from '@/components/crisis/CrisisToolbar'
+import ImmediateSupportCard from '@/components/crisis/ImmediateSupportCard'
+import { Language, RiskTier, VoiceProsodyCue } from '@/types'
+import { cn } from '@/lib/utils'
 
 type CallState = 'idle' | 'ringing' | 'connected' | 'ended'
 type TurnPhase = 'listening' | 'thinking' | 'speaking'
 
-const LANG_META: Record<string, { label: string; recLang: string; greeting: string }> = {
-  en: { label: 'English', recLang: 'en-US', greeting: 'Hello, this is 24X crisis support. I am here to listen. How are you feeling right now?' },
-  si: { label: 'සිංහල',  recLang: 'si-LK', greeting: 'සුබ උදෑසනක, මම 24X මානසික සහයෝගය. මම අහන කැමතියි. ඔබ මේ වෙලාවේ එප්පඩි හිතනවද?' },
-  ta: { label: 'தமிழ்',  recLang: 'ta-IN', greeting: 'வணக்கம், இது 24X மன அழுத்த ஆதரவு. நான் கேட்கிறேன். நீங்கள் இப்போ எப்படி உணர்கிறீர்கள்?' },
+const LANG_META: Record<Language, { label: string; recLang: string; greeting: string }> = {
+  en: {
+    label: 'English',
+    recLang: 'en-US',
+    greeting:
+      'Hello, this is 24X crisis support. I am here to listen without judgment. How are you feeling right now?',
+  },
+  si: {
+    label: 'සිංහල',
+    recLang: 'si-LK',
+    greeting:
+      'ආයුබෝවන්, මම 24X මානසික සහය සේවාව. මම ඔබට සවන් දීමට සූදානම්. ඔබට මේ මොහොතේ කෙසේ දැනෙනවාද?',
+  },
+  ta: {
+    label: 'தமிழ்',
+    recLang: 'ta-IN',
+    greeting:
+      'வணக்கம், இது 24X மனநல ஆதரவுச் சேவை. நான் கவனமாகக் கேட்கிறேன். இந்த நேரத்தில் நீங்கள் எப்படி உணர்கிறீர்கள்?',
+  },
 }
 
+const DEFAULT_MIC_LEVELS = [16, 22, 18, 24, 16]
+
+// ─── Voice detection & auto-transcribe ────────────────────────────────
+// Tracks silence duration; after 5s of no speech, auto-processes the recording.
+
+const SILENCE_TIMEOUT_MS = 3000 // 3 seconds of silence triggers auto-process
+let silenceTimer: ReturnType<typeof setTimeout> | null = null
+let silenceStartTime: number | null = null
+let lastSpeechTime: number | null = null
+let audioLevelsHistory: number[] = []
+const AUDIO_LEVEL_HISTORY_SIZE = 10
+
+const isLoudEnough = (level: number) => level > 15 // threshold for "speaking"
+
+// Track audio activity to detect actual silence
+useEffect(() => {
+  let levelCheckTimer: ReturnType<typeof setTimeout> | null = null
+
+  const checkAudioLevel = () => {
+    if (!isRecordingRef.current) return
+    // Get average mic level from visualizer
+    const levels = micLevelsRef.current
+    if (levels && levels.length > 0) {
+      const avgLevel = levels.reduce((a: number, b: number) => a + b, 0) / levels.length
+      audioLevelsHistory.push(avgLevel)
+      if (audioLevelsHistory.length > AUDIO_LEVEL_HISTORY_SIZE) {
+        audioLevelsHistory.shift()
+      }
+    }
+    // Check if we've been silent for SILENCE_TIMEOUT_MS
+    if (audioLevelsHistory.length >= AUDIO_LEVEL_HISTORY_SIZE) {
+      const allSilent = audioLevelsHistory.every(isLoudEnough === false)
+      if (allSilent && !silenceTimer) {
+        silenceStartTime = Date.now()
+        silenceTimer = setTimeout(() => {
+          if (isRecordingRef.current && mediaRecRef.current) {
+            transcribeRecording()
+          }
+          silenceTimer = null
+          audioLevelsHistory = []
+        }, SILENCE_TIMEOUT_MS)
+      } else if (!allSilent && silenceTimer) {
+        // User started speaking again, reset the timer
+        clearTimeout(silenceTimer)
+        silenceTimer = null
+        silenceStartTime = null
+        audioLevelsHistory = []
+      }
+    }
+    levelCheckTimer = setTimeout(checkAudioLevel, 500)
+  }
+
+  levelCheckTimer = setTimeout(checkAudioLevel, 500)
+
+  return () => {
+    if (levelCheckTimer) clearTimeout(levelCheckTimer)
+  }
+}, [isRecordingRef.current, micLevelsRef.current])
+
 export default function VoiceCallPage() {
-  const { language } = useLanguage()
-  const lang = (language === 'si' || language === 'ta' || language === 'en') ? language : 'en'
+  const { language, t } = useLanguage()
+  const lang: Language = language === 'si' || language === 'ta' || language === 'en' ? language : 'en'
   const meta = LANG_META[lang]
 
   const [callState, setCallState] = useState<CallState>('idle')
   const [phase, setPhase] = useState<TurnPhase>('listening')
-  const [transcript, setTranscript] = useState<{ role: string; text: string }[]>([])
+  const [transcript, setTranscript] = useState<{ role: 'user' | 'assistant'; text: string }[]>([])
+  const [interimText, setInterimText] = useState('')
   const [duration, setDuration] = useState(0)
   const [error, setError] = useState('')
-  const [micReady, setMicReady] = useState(true)
-  const [ttsMode, setTtsMode] = useState<'cloud' | 'browser'>('browser')
+  const [ttsMode, setTtsMode] = useState<'cloud' | 'browser'>('cloud')
+  const [cloudKeyMissing, setCloudKeyMissing] = useState(false)
   const [typedText, setTypedText] = useState('')
   const [recording, setRecording] = useState(false)
   const [sttSupported, setSttSupported] = useState(false)
+  const [sttMode, setSttMode] = useState<'browser' | 'media-recorder' | 'text'>('browser')
+  const [riskTier, setRiskTier] = useState<RiskTier>('low')
+  const [emergencyRequired, setEmergencyRequired] = useState(false)
+  const [suggestedActions, setSuggestedActions] = useState<string[]>([])
+  const [calmOpen, setCalmOpen] = useState(false)
+  const [prosodyCue, setProsodyCue] = useState<VoiceProsodyCue>('steady')
+  const [micLevels, setMicLevels] = useState<number[]>(DEFAULT_MIC_LEVELS)
 
-  // Refs — no re-renders for runtime state
+  // Runtime refs to avoid stale closures across async speech/audio callbacks
   const recRef = useRef<any>(null)
+  const startingRecRef = useRef(false)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const mediaRecRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
@@ -38,105 +126,377 @@ export default function VoiceCallPage() {
   const shouldListenRef = useRef(false)
   const isSpeakingRef = useRef(false)
   const mediaStreamRef = useRef<MediaStream | null>(null)
+  const meterStreamRef = useRef<MediaStream | null>(null)
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const analyserRafRef = useRef<number | null>(null)
   const isRecordingRef = useRef(false)
+  const callStateRef = useRef<CallState>('idle')
+  const phaseRef = useRef<TurnPhase>('listening')
+  const callSessionIdRef = useRef(0)
+  const transcriptEndRef = useRef<HTMLDivElement>(null)
+  const listenStartedAtRef = useRef<number>(0)
+  const speechStartedAtRef = useRef<number>(0)
 
-  // Detect browser STT support once (Chrome/Edge expose SpeechRecognition; Firefox/Safari don't)
   useEffect(() => {
+    callStateRef.current = callState
+  }, [callState])
+
+  useEffect(() => {
+    phaseRef.current = phase
+  }, [phase])
+
+  useEffect(() => {
+    transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [transcript, interimText])
+
+  useEffect(() => {
+    // Check if browser SpeechRecognition is available
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
     setSttSupported(Boolean(SR))
+
+    // Detect if we're in Chrome (which has realtime SpeechRecognition) vs other browsers
+    const ua = navigator.userAgent || ''
+    const isChrome = /Chrome/.test(ua) && !/Edge/.test(ua)
+
+    // Set initial STT mode based on browser capabilities
+    if (Boolean(SR) && isChrome) {
+      // Chrome has realtime SR - use browser mode
+      setSttMode('browser')
+    } else if (Boolean(SR) && !isChrome) {
+      // Non-Chrome browsers (Firefox/Safari) - start with browser SR but plan for MediaRecorder
+      setSttMode('media-recorder')
+    } else {
+      // No browser SR - use text input / MediaRecorder
+      setSttMode('text')
+    }
   }, [])
 
+  // ─── Test browser STT support on initial load ────────────────────────
+  useEffect(() => {
+    // Test if browser SpeechRecognition actually works for a short duration
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    if (!SR) return
+
+    let testCompleted = false
+    const testRec = new SR()
+    testRec.lang = 'en-US'
+    testRec.continuous = false
+    testRec.interimResults = false
+    testRec.maxAlternatives = 1
+
+    testRec.onspeechstart = () => {}
+    testRec.onresult = (e: any) => {
+      const transcript = e.results[0]?.[0]?.transcript || ''
+      testCompleted = true
+      // If we get a result, browser SR works
+      if (sttMode === 'media-recorder') {
+        setSttMode('browser')
+      }
+    }
+    testRec.onerror = (e: any) => {
+      testCompleted = true
+      // Browser SR failed, stay in media-recorder mode
+      if (sttMode === 'media-recorder' || sttMode === 'browser') {
+        setSttMode('media-recorder')
+      }
+    }
+    testRec.onend = () => {
+      testCompleted = true
+      if (!testCompleted && sttMode !== 'text' && sttMode !== 'media-recorder') {
+        setSttMode('media-recorder')
+      }
+    }
+
+    // Timeout after 5 seconds if no speech detected
+    const timeoutId = setTimeout(() => {
+      testCompleted = true
+      if (sttMode !== 'text' && sttMode !== 'media-recorder') {
+        setSttMode('media-recorder')
+      }
+    }, 5000)
+
+    try {
+      testRec.start()
+    } catch {
+      clearTimeout(timeoutId)
+      if (sttMode !== 'text' && sttMode !== 'media-recorder') {
+        setSttMode('media-recorder')
+      }
+    }
+
+    return () => {
+      clearTimeout(timeoutId)
+      testRec.stop()
+      testRec.onresult = null
+      testRec.onerror = null
+      testRec.onend = null
+    }
+  }, [sttMode])
+
+  // Live Web Audio API AnalyserNode mic meter while listening
+  useEffect(() => {
+    if (callState !== 'connected' || phase !== 'listening') {
+      stopMicMeter()
+      return
+    }
+
+    let cancelled = false
+    const startMicMeter = async () => {
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia
+      ) {
+        return
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+        })
+        if (cancelled || callStateRef.current !== 'connected' || phaseRef.current !== 'listening') {
+          stream.getTracks().forEach((tr) => tr.stop())
+          return
+        }
+
+        meterStreamRef.current = stream
+        const AudioCtx =
+          window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+        if (!AudioCtx) return
+
+        const ctx = new AudioCtx()
+        audioCtxRef.current = ctx
+        const source = ctx.createMediaStreamSource(stream)
+        const analyser = ctx.createAnalyser()
+        analyser.fftSize = 64
+        analyser.smoothingTimeConstant = 0.75
+        source.connect(analyser)
+
+        const data = new Uint8Array(analyser.frequencyBinCount)
+        const tick = () => {
+          if (cancelled || callStateRef.current !== 'connected' || phaseRef.current !== 'listening') {
+            return
+          }
+          analyser.getByteFrequencyData(data)
+          const bars = [2, 4, 6, 8, 10].map((bin) => {
+            const val = data[bin] || 0
+            return Math.min(100, Math.max(15, Math.round((val / 180) * 100)))
+          })
+          setMicLevels(bars)
+          analyserRafRef.current = window.requestAnimationFrame(tick)
+        }
+        analyserRafRef.current = window.requestAnimationFrame(tick)
+      } catch {
+        // Mic permission or unavailable; text/SpeechRecognition fallback handles messaging
+      }
+    }
+
+    void startMicMeter()
+
+    return () => {
+      cancelled = true
+      stopMicMeter()
+    }
+  }, [callState, phase])
+
   // Cleanup on unmount
-  useEffect(() => () => {
+  useEffect(() => {
+    return () => {
+      callSessionIdRef.current += 1
+      cleanupCallMedia()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const stopMicMeter = () => {
+    if (analyserRafRef.current !== null) {
+      window.cancelAnimationFrame(analyserRafRef.current)
+      analyserRafRef.current = null
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {})
+      audioCtxRef.current = null
+    }
+    if (meterStreamRef.current) {
+      meterStreamRef.current.getTracks().forEach((tr) => tr.stop())
+      meterStreamRef.current = null
+    }
+    setMicLevels(DEFAULT_MIC_LEVELS)
+  }
+
+  const stopActivePlayback = () => {
+    if (audioElRef.current) {
+      audioElRef.current.pause()
+      audioElRef.current.onended = null
+      audioElRef.current.onerror = null
+      audioElRef.current.src = ''
+      audioElRef.current = null
+    }
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel()
+    }
+  }
+
+  const cleanupCallMedia = () => {
+    shouldListenRef.current = false
+    isSpeakingRef.current = false
+    startingRecRef.current = false
+    setInterimText('')
     stopRecognition()
     stopRecording()
     stopTracks()
-    if (timerRef.current) clearInterval(timerRef.current)
-  }, [])
+    stopMicMeter()
+    stopActivePlayback()
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+  }
 
   // ─── Speech Recognition ──────────────────────────────────────
-  const startRecognition = () => {
-    if (!micReady || isSpeakingRef.current || shouldListenRef.current) return
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    if (!SR) { setError('Browser does not support speech recognition. Use Chrome.'); return }
-    stopRecognition()
+  const stopRecognition = () => {
+    startingRecRef.current = false
+    if (recRef.current) {
+      try {
+        recRef.current.onresult = null
+        recRef.current.onerror = null
+        recRef.current.onend = null
+        recRef.current.stop()
+      } catch {
+        // Ignore stop errors if already ended
+      }
+      recRef.current = null
+    }
+  }
+
+  const sttErrorTimestampRef = useRef<number>(0)
+
+const startRecognition = () => {
+  if (
+    startingRecRef.current ||
+    recRef.current ||
+    !shouldListenRef.current ||
+    isSpeakingRef.current ||
+    callStateRef.current !== 'connected' ||
+    phaseRef.current !== 'listening'
+  ) {
+    return
+  }
+
+  const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+
+  // If we have browser SR, start it but plan for MediaRecorder fallback
+  if (sttMode === 'browser' && SR) {
+    startingRecRef.current = true
     const rec = new SR()
     rec.lang = meta.recLang
     rec.continuous = false
-    rec.interimResults = false
+    rec.interimResults = true
     rec.maxAlternatives = 1
-    rec.onresult = (e: any) => {
-      const text = e.results[e.results.length - 1][0].transcript.trim()
-      if (text) processUserSpeech(text)
-    }
-    rec.onerror = () => {}
-    rec.onend = () => {
-      if (shouldListenRef.current && callState === 'connected' && phase === 'listening') {
-        setTimeout(startRecognition, 200)
+    listenStartedAtRef.current = Date.now()
+    speechStartedAtRef.current = 0
+
+    rec.onspeechstart = () => {
+      if (!speechStartedAtRef.current) {
+        speechStartedAtRef.current = Date.now()
       }
     }
-    try { rec.start(); recRef.current = rec } catch {}
-  }
-  const stopRecognition = () => {
-    shouldListenRef.current = false
-    try { recRef.current?.stop() } catch {}
-    recRef.current = null
-  }
 
-  // ─── Stop recording / release mic tracks ─────────────────────
-  const stopRecording = () => {
-    isRecordingRef.current = false
-    setRecording(false)
-    if (mediaRecRef.current && mediaRecRef.current.state !== 'inactive') {
-      try { mediaRecRef.current.stop() } catch {}
+    rec.onresult = (e: any) => {
+      let interim = ''
+      let finalTranscript = ''
+
+      for (let i = e.resultIndex; i < e.results.length; i += 1) {
+        const chunk = e.results[i]?.[0]?.transcript || ''
+        if (e.results[i].isFinal) {
+          finalTranscript += `${chunk} `
+        } else {
+          interim += chunk
+        }
+      }
+
+      if (interim.trim()) {
+        setInterimText(interim.trim())
+      }
+
+      const cleanFinal = finalTranscript.trim()
+      if (cleanFinal) {
+        setInterimText('')
+        const cue = computeClientProsodyCue(
+          cleanFinal,
+          listenStartedAtRef.current,
+          speechStartedAtRef.current,
+          Date.now()
+        )
+        void processUserSpeech(cleanFinal, cue)
+      }
     }
-    mediaRecRef.current = null
-  }
 
-  const stopTracks = () => {
-    mediaStreamRef.current?.getTracks().forEach(t => t.stop())
-    mediaStreamRef.current = null
-  }
+    rec.onerror = (e: any) => {
+      const code = e?.error
+      sttErrorTimestampRef.current = Date.now()
+      setInterimText('')
 
-  // ─── Process user speech → Gemini → Cloud TTS or Browser TTS ─
-  const processUserSpeech = async (text: string) => {
-    stopRecognition()
-    setPhase('thinking')
-    setTranscript(prev => [...prev, { role: 'user', text }])
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        setError(
+          'Microphone permission is blocked. Please allow mic access in your browser or type your message below.'
+        )
+        shouldListenRef.current = false
+        setSttMode('text')
+      } else if (code === 'audio-capture') {
+        setError('No microphone detected. You can type your message below anytime.')
+        setSttMode('text')
+      } else if (code === 'network') {
+        // After 1 network error, switch from browser SR to MediaRecorder
+        const timeSinceLast = sttErrorTimestampRef.current - (sttErrorTimestampRef.current > 0 ? sttErrorTimestampRef.current : 0)
+        if (!sttErrorTimestampRef.current || Date.now() - sttErrorTimestampRef.current > 2000) {
+          setError('Connection hiccup — switching to recording mode, or type below.')
+          setSttMode('media-recorder')
+        }
+      } else {
+        setError('Speech recognition error — try typing below.')
+        setSttMode('text')
+      }
+      setInterimText('')
+    }
+
+    rec.onend = () => {
+      recRef.current = null
+      startingRecRef.current = false
+      setInterimText('')
+      if (
+        shouldListenRef.current &&
+        !isSpeakingRef.current &&
+        callStateRef.current === 'connected' &&
+        phaseRef.current === 'listening' &&
+        sttMode === 'browser'
+      ) {
+        // Only auto-restart in browser mode; switch to recording if we already switched
+        setTimeout(() => {
+          if (sttMode === 'browser') startRecognition()
+        }, 260)
+      }
+    }
 
     try {
-      const res = await fetch('/api/call', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, lang }),
-      })
-      const data = await res.json()
-      const reply = data.response?.trim() || 'I hear you.'
-      setTranscript(prev => [...prev, { role: 'assistant', text: reply }])
-
-      if (ttsMode === 'cloud') {
-        await speakCloud(reply)
-      } else {
-        await speakBrowser(reply)
-      }
+      rec.start()
+      recRef.current = rec
     } catch {
-      setTranscript(prev => [...prev, { role: 'assistant', text: "I'm still here." }])
-      speakBrowser("I'm still here.")
+      recRef.current = null
+      setSttMode('media-recorder')
+    } finally {
+      startingRecRef.current = false
+    }
+  } else if (sttMode === 'media-recorder') {
+    // MediaRecorder is already active; just ensure it's listening
+    if (!mediaRecRef.current) {
+      startRecording()
     }
   }
+}
 
-  // ─── Submit typed message (works in every browser) ───────────
-  const submitTyped = () => {
-    const text = typedText.trim()
-    if (!text) return
-    setTypedText('')
-    processUserSpeech(text)
-  }
-
-  // ─── Push-to-talk recording fallback (Firefox / Safari) ──────
-  // Records via MediaRecorder, transcribes the clip server-side with Gemini.
+// ─── Push-to-talk recording fallback (Firefox / Safari) ──────
   const startRecording = async () => {
-    if (!micReady || isSpeakingRef.current || isRecordingRef.current) return
+    if (isSpeakingRef.current || isRecordingRef.current) return
     if (typeof navigator.mediaDevices === 'undefined' || !navigator.mediaDevices.getUserMedia) {
       setError('Microphone not available in this browser — you can type below instead.')
       return
@@ -146,36 +506,387 @@ export default function VoiceCallPage() {
         audio: { echoCancellation: true, noiseSuppression: true },
       })
       mediaStreamRef.current = stream
-      const mime =
-        MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/ogg') ? 'audio/ogg'
-        : ''
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : MediaRecorder.isTypeSupported('audio/webm')
+            ? 'audio/webm'
+            : ''
       const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
       audioChunksRef.current = []
-      rec.ondataavailable = e => { if (e.data.size > 0) audioChunksRef.current.push(e.data) }
-      rec.onstop = () => transcribeRecording()
+      silenceStartTime = null
+      lastSpeechTime = Date.now()
+
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+
+      // Start silence timer when recording begins
+      startSilenceTimer()
+
+      rec.onstop = () => {
+        stopSilenceTimer()
+        transcribeRecording()
+      }
+
       mediaRecRef.current = rec
-      rec.start()
+      listenStartedAtRef.current = Date.now()
+      speechStartedAtRef.current = Date.now()
       isRecordingRef.current = true
       setRecording(true)
+      setSttMode('media-recorder')
+      phaseRef.current = 'listening'
       setPhase('listening')
+      rec.start()
     } catch {
       setError('Could not access the microphone. You can type your message below instead.')
+      setSttMode('text')
       stopTracks()
     }
   }
+
+  // ─── Stop recording / release mic tracks ─────────────────────
+  const stopRecording = () => {
+    isRecordingRef.current = false
+    setRecording(false)
+    stopSilenceTimer()
+    if (mediaRecRef.current && mediaRecRef.current.state !== 'inactive') {
+      try {
+        mediaRecRef.current.stop()
+      } catch {
+        // Ignore
+      }
+    }
+    mediaRecRef.current = null
+  }
+
+  const stopTracks = () => {
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop())
+    mediaStreamRef.current = null
+  }
+
+  // ─── Deterministic Cloud TTS with non-locking per-turn fallback ─
+  const speakCloud = async (text: string, sessionToken: number): Promise<void> => {
+    stopActivePlayback()
+    stopRecognition()
+    isSpeakingRef.current = true
+    phaseRef.current = 'speaking'
+    setPhase('speaking')
+
+    try {
+      const res = await fetch('/api/voice/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang }),
+      })
+      const data = await res.json()
+
+      if (data?.fallback === 'browser') {
+        // Handle different fallback codes from TTS route
+        if (data.code === 'TTS_KEY_MISSING' || data.code === 'NO_GCP_TTS_KEY') {
+          setCloudKeyMissing(true)
+        } else if (data.code === 'SI_BROWSER_FALLBACK') {
+          // Sinhala - just use browser TTS normally
+          if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
+            await speakBrowser(text, sessionToken)
+          }
+          return
+        } else if (data.code === 'TTS_EMPTY_OUTPUT') {
+          // GCP returned no audio, fall back to browser TTS
+          if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
+            await speakBrowser(text, sessionToken)
+          }
+          return
+        } else if (data.code === 'TTS_ERROR') {
+          // TTS error, fall back to browser TTS with error message
+          console.warn('Cloud TTS error, using browser fallback:', data.error)
+          if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
+            await speakBrowser(text || (body?.text || ''), sessionToken)
+          }
+          return
+        } else {
+          // Unknown fallback code, default to browser TTS
+          if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
+            await speakBrowser(text, sessionToken)
+          }
+          return
+        }
+
+        if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
+          await speakBrowser(text, sessionToken)
+        }
+        return
+      }
+
+      if (!res.ok || data.error || !data.audio) {
+        throw new Error(data.error || 'Cloud TTS unavailable')
+      }
+
+      if (callSessionIdRef.current !== sessionToken || callStateRef.current !== 'connected') {
+        isSpeakingRef.current = false
+        return
+      }
+
+      setCloudKeyMissing(false)
+
+      await new Promise<void>((resolve) => {
+        const audio = new Audio(data.audio)
+        audioElRef.current = audio
+
+        const finish = () => {
+          if (audioElRef.current === audio) {
+            audioElRef.current = null
+          }
+          resolve()
+        }
+
+        audio.onended = finish
+        audio.onerror = finish
+        audio.play().catch(finish)
+      })
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error'
+      console.warn('Cloud TTS transient fallback for this turn:', msg)
+      if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
+        await speakBrowser(text, sessionToken)
+        return
+      }
+    }
+
+    isSpeakingRef.current = false
+    if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
+      resumeListening()
+    }
+  }
+
+  // ─── Deterministic Browser TTS using meta.recLang ────────────
+  const pickWarmVoice = (voices: SpeechSynthesisVoice[], langCode: string) => {
+  const preferredNames = [
+    "Samantha (Enhanced)",
+    "Samantha",
+    "Ava",
+    "Serena",
+    "Google UK English Female",
+    "Microsoft Aria Online (Natural) - English (United States)",
+    "Microsoft Aria",
+  ];
+  const prefix = langCode.split("-")[0].toLowerCase();
+  const matchingLang = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+  const pool = matchingLang.length > 0 ? matchingLang : voices;
+  for (const name of preferredNames) {
+    const found = pool.find((v) => v.name.toLowerCase().includes(name.toLowerCase()));
+    if (found) return found;
+  }
+  return matchingLang[0] || voices[0] || null;
+};
+
+  const getWarmVoice = (synth: SpeechSynthesis, langCode: string): SpeechSynthesisVoice | null => {
+    const voices = synth.getVoices();
+    if (!voices.length) return null;
+    const warmNames = [
+      "Samantha (Enhanced)",
+      "Samantha",
+      "Ava",
+      "Serena",
+      "Google UK English Female",
+      "Microsoft Aria Online (Natural) - English (United States)",
+      "Microsoft Aria",
+      "Alex",
+    ];
+    const prefix = langCode.split("-")[0].toLowerCase();
+    const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+    const pool = langVoices.length > 0 ? langVoices : voices;
+    for (const name of warmNames) {
+      const match = pool.find((v) => v.name.toLowerCase().includes(name.toLowerCase()));
+      if (match) return match;
+    }
+    return langVoices[0] || voices.find((v) => v.default) || voices[0] || null;
+  };
+
+  const speakBrowser = async (text: string, sessionToken: number): Promise<void> => {
+    stopActivePlayback()
+    stopRecognition()
+
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      isSpeakingRef.current = false
+      resumeListening()
+      return
+    }
+
+    isSpeakingRef.current = true
+    phaseRef.current = 'speaking'
+    setPhase('speaking')
+
+    const synth = window.speechSynthesis
+    const sentences = text
+      .split(/(?<=[.!?।…\n])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    const queue = sentences.length > 0 ? sentences : [text]
+
+    for (const sentence of queue) {
+      if (
+        callSessionIdRef.current !== sessionToken ||
+        callStateRef.current !== 'connected' ||
+        !shouldListenRef.current
+      ) {
+        break
+      }
+
+      await new Promise<void>((resolve) => {
+        const u = new SpeechSynthesisUtterance(sentence)
+        u.lang = meta.recLang
+        const chosenVoice = getWarmVoice(synth, meta.recLang)
+        if (chosenVoice) u.voice = chosenVoice
+        u.rate = 0.88
+        u.pitch = 0.96
+
+        let settled = false
+        const done = () => {
+          if (settled) return
+          settled = true
+          resolve()
+        }
+
+        u.onend = () => setTimeout(done, 180)
+        u.onerror = () => done()
+        synth.speak(u)
+
+        const safetyMs = Math.max(4000, sentence.length * 140)
+        setTimeout(done, safetyMs)
+      })
+    }
+
+    isSpeakingRef.current = false
+    if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
+      resumeListening()
+    }
+  }
+
+  const speakReply = async (text: string, sessionToken: number) => {
+    if (ttsMode === 'cloud') {
+      await speakCloud(text, sessionToken)
+    } else {
+      await speakBrowser(text, sessionToken)
+    }
+  }
+
+  const resumeListening = () => {
+    if (callStateRef.current !== 'connected' || !shouldListenRef.current) return
+    phaseRef.current = 'listening'
+    setPhase('listening')
+    setTimeout(() => {
+      if (
+        shouldListenRef.current &&
+        !isSpeakingRef.current &&
+        callStateRef.current === 'connected' &&
+        phaseRef.current === 'listening'
+      ) {
+        startRecognition()
+      }
+    }, 280)
+  }
+
+  // Privacy-preserving client-side speech pacing & pause heuristic (browser memory only)
+  const computeClientProsodyCue = (
+    text: string,
+    listenStart: number,
+    speechStart: number,
+    endedAt: number
+  ): VoiceProsodyCue => {
+    const words = text.trim().split(/\s+/).filter(Boolean).length
+    const totalWindowMs = listenStart > 0 ? Math.max(500, endedAt - listenStart) : 0
+    const hesitationMs =
+      listenStart > 0 && speechStart > listenStart ? speechStart - listenStart : 0
+    const activeSpeechMs =
+      speechStart > 0 ? Math.max(800, endedAt - speechStart) : totalWindowMs
+    const wpm = activeSpeechMs > 0 ? (words / (activeSpeechMs / 1000)) * 60 : 120
+
+    if (words >= 5 && wpm >= 175) return 'rapid_agitated'
+    if (hesitationMs >= 5000 || (words <= 4 && totalWindowMs >= 6000)) return 'hesitant_paused'
+    if (words >= 3 && activeSpeechMs >= 3500 && wpm <= 75) return 'slow_fatigued'
+    return 'steady'
+  }
+
+  // ─── Process user speech → /api/call → Voice reply ───────────
+  const processUserSpeech = async (text: string, cue: VoiceProsodyCue = 'steady') => {
+    const sessionToken = callSessionIdRef.current
+    stopRecognition()
+    setInterimText('')
+    phaseRef.current = 'thinking'
+    setPhase('thinking')
+    setProsodyCue(cue)
+
+    const boundedHistory = transcript.slice(-8).map((item) => ({
+      role: item.role,
+      content: item.text,
+    }))
+    setTranscript((prev) => [...prev, { role: 'user', text }])
+
+    try {
+      const res = await fetch('/api/call', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          lang,
+          history: boundedHistory,
+          prosodyCue: cue,
+        }),
+      })
+      const data = await res.json()
+      if (callSessionIdRef.current !== sessionToken || callStateRef.current !== 'connected') {
+        return
+      }
+
+      const reply = data.response?.trim() || t.crisis_urgent
+      setTranscript((prev) => [...prev, { role: 'assistant', text: reply }])
+
+      if (data.riskTier) setRiskTier(data.riskTier)
+      if (typeof data.emergencyRequired === 'boolean') {
+        setEmergencyRequired(data.emergencyRequired)
+      }
+      if (Array.isArray(data.suggestedActions)) {
+        setSuggestedActions(data.suggestedActions)
+      }
+
+      await speakReply(reply, sessionToken)
+    } catch {
+      if (callSessionIdRef.current !== sessionToken || callStateRef.current !== 'connected') {
+        return
+      }
+      const fallback = t.crisis_urgent
+      setTranscript((prev) => [...prev, { role: 'assistant', text: fallback }])
+      await speakBrowser(fallback, sessionToken)
+    }
+  }
+
+  const submitTyped = () => {
+    const text = typedText.trim()
+    if (!text || phase === 'thinking') return
+    setTypedText('')
+    void processUserSpeech(text)
+  }
+
 
   const stopAndTranscribe = () => {
     stopRecording()
   }
 
   const transcribeRecording = async () => {
+    const sessionToken = callSessionIdRef.current
     const mime = mediaRecRef.current?.mimeType || 'audio/webm'
     stopTracks()
     const blob = new Blob(audioChunksRef.current, { type: mime })
     audioChunksRef.current = []
-    if (!blob.size) { setPhase('listening'); return }
+    if (!blob.size) {
+      phaseRef.current = 'listening'
+      setPhase('listening')
+      return
+    }
 
+    phaseRef.current = 'thinking'
     setPhase('thinking')
     const b64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
@@ -184,7 +895,11 @@ export default function VoiceCallPage() {
       reader.readAsDataURL(blob)
     }).catch(() => '')
 
-    if (!b64) { setPhase('listening'); return }
+    if (!b64 || callSessionIdRef.current !== sessionToken) {
+      phaseRef.current = 'listening'
+      setPhase('listening')
+      return
+    }
 
     try {
       const res = await fetch('/api/voice/stt', {
@@ -194,180 +909,165 @@ export default function VoiceCallPage() {
       })
       const data = await res.json()
       const text = (data.text || '').trim()
-      if (text) processUserSpeech(text)
-      else setPhase('listening')
+      if (text && callSessionIdRef.current === sessionToken) {
+        const cue = computeClientProsodyCue(
+          text,
+          listenStartedAtRef.current,
+          speechStartedAtRef.current,
+          Date.now()
+        )
+        void processUserSpeech(text, cue)
+      } else {
+        phaseRef.current = 'listening'
+        setPhase('listening')
+      }
     } catch {
       setError('Could not understand that — please try again or type below.')
+      phaseRef.current = 'listening'
       setPhase('listening')
     }
   }
 
-  // ─── Cloud TTS via GCP ───────────────────────────────────────
-  const speakCloud = async (text: string): Promise<void> => {
-    isSpeakingRef.current = true
-    setPhase('speaking')
-    try {
-      const res = await fetch('/api/voice/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, lang }),
-      })
-      const data = await res.json()
-      if (data.error) throw new Error(data.error)
-      if (data.audio) {
-        const audio = new Audio(data.audio)
-        audio.onended = () => { isSpeakingRef.current = false; resumeListening() }
-        audio.onerror = () => { isSpeakingRef.current = false; resumeListening() }
-        audio.play()
-      }
-    } catch (e: any) {
-      console.warn('Cloud TTS fell back:', e.message)
-      // Auto-fallback to browser
-      setTtsMode('browser')
-      await speakBrowser(text)
-    }
-  }
-
-  // ─── Browser TTS fallback ────────────────────────────────────
-  const speakBrowser = async (text: string): Promise<void> => {
-    isSpeakingRef.current = true
-    setPhase('speaking')
-    // Split into sentences for more natural pauses
-    const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean)
-    const synth = window.speechSynthesis
-    let i = 0
-    const speakNext = () => {
-      if (i >= sentences.length || !shouldListenRef.current) {
-        isSpeakingRef.current = false
-        setPhase('listening')
-        return
-      }
-      const u = new SpeechSynthesisUtterance(sentences[i++])
-      u.lang = LANG_META.en.recLang // fallback locale
-      u.rate = 0.82
-      u.pitch = 0.95
-      u.onend = () => setTimeout(speakNext, 350)
-      u.onerror = () => { isSpeakingRef.current = false; resumeListening() }
-      synth.speak(u)
-    }
-    speakNext()
-    // Wait for all to finish then resume listening
-    const checkDone = () => {
-      if (!synth.speaking && !synth.pending) {
-        isSpeakingRef.current = false
-        setPhase('listening')
-      } else {
-        setTimeout(checkDone, 300)
-      }
-    }
-    setTimeout(checkDone, 500)
-  }
-
-  const resumeListening = () => {
-    setTimeout(() => {
-      if (shouldListenRef.current && callState === 'connected') startRecognition()
-    }, 400)
-  }
-
   // ─── Start / End call ────────────────────────────────────────
   const startCall = () => {
+    cleanupCallMedia()
+    const sessionToken = callSessionIdRef.current + 1
+    callSessionIdRef.current = sessionToken
+
     setError('')
+    setCloudKeyMissing(false)
+    setInterimText('')
     setCallState('ringing')
+    callStateRef.current = 'ringing'
     setPhase('listening')
-    setTranscript([])
+    phaseRef.current = 'listening'
+    setTranscript([{ role: 'assistant', text: meta.greeting }])
     setDuration(0)
-    shouldListenRef.current = false
-    isSpeakingRef.current = false
-    isRecordingRef.current = false
-    setRecording(false)
+    setRiskTier('low')
+    setEmergencyRequired(false)
+    setSuggestedActions([])
+    setProsodyCue('steady')
 
     setTimeout(() => {
+      if (callSessionIdRef.current !== sessionToken) return
       setCallState('connected')
-      setTimeout(() => {
-        shouldListenRef.current = true
-        if (ttsMode === 'cloud') {
-          speakCloud(meta.greeting)
-        } else {
-          speakBrowser(meta.greeting)
-        }
-        // Only auto-listen in realtime if the browser supports SpeechRecognition
-        if (sttSupported) setTimeout(startRecognition, 1500)
-        timerRef.current = setInterval(() => setDuration(d => d + 1), 1000)
-      }, 600)
-    }, 1400)
+      callStateRef.current = 'connected'
+      shouldListenRef.current = true
+      timerRef.current = setInterval(() => setDuration((d) => d + 1), 1000)
+
+      void speakReply(meta.greeting, sessionToken)
+    }, 900)
   }
 
   const endCall = () => {
-    shouldListenRef.current = false
-    isSpeakingRef.current = false
-    stopRecognition()
-    stopRecording()
-    stopTracks()
-    if (audioElRef.current) { audioElRef.current.pause() }
-    window.speechSynthesis?.cancel()
-    if (timerRef.current) clearInterval(timerRef.current)
+    callSessionIdRef.current += 1
+    cleanupCallMedia()
+    callStateRef.current = 'ended'
     setCallState('ended')
-    setDuration(0)
     setRecording(false)
   }
 
   const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`
 
-  // Restart recognition when voice changes
-  useEffect(() => {
-    if (callState === 'connected' && phase === 'listening') {
-      startRecognition()
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase])
-
   return (
     <main className="min-h-screen bg-sand p-4 flex flex-col items-center justify-center">
-      {/* Emergency banner */}
-      <div className="w-full max-w-md mb-4 bg-risk-critical/10 border border-risk-critical text-risk-critical rounded-xl px-4 py-3 text-sm font-medium flex items-center gap-2">
-        🚨 Crisis? Call <strong>1191</strong> Samaritans — free 24/7
+      {/* Top Toolbar */}
+      <div className="w-full max-w-lg mb-3 flex items-center justify-between gap-2">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink hover:text-deep-teal transition-colors"
+        >
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>{t.back_home}</span>
+        </Link>
+
+        <CrisisToolbar
+          compact
+          showLanguageToggle={callState === 'idle' || callState === 'ended'}
+          externalCalmOpen={calmOpen}
+          onExternalCalmOpenChange={setCalmOpen}
+        />
       </div>
 
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-border overflow-hidden">
-        {/* Header */}
-        <div className="bg-teal text-white px-5 py-4 flex items-center gap-3">
-          <Link href="/" className="hover:opacity-80 transition-opacity text-white text-lg">←</Link>
-          <h1 className="font-semibold text-base flex-1 text-center pr-6">📞 24X Voice · {meta.label}</h1>
-          {callState === 'connected' && <span className="text-xs bg-white/20 px-2 py-1 rounded-full font-mono">{fmt(duration)}</span>}
+      {/* Emergency bar with one-tap tel links */}
+      <div className="w-full max-w-lg mb-4 bg-risk-critical/10 border border-risk-critical/40 text-ink rounded-xl px-4 py-2.5 text-xs font-medium flex flex-wrap items-center justify-between gap-2">
+        <span>{t.disclaimer}</span>
+        <div className="flex items-center gap-2">
+          <a
+            href="tel:1191"
+            className="inline-flex items-center gap-1 rounded-full bg-teal text-teal-foreground px-2.5 py-1 font-semibold"
+          >
+            <Phone size={12} aria-hidden="true" />
+            1191
+          </a>
+          <a
+            href="tel:2477"
+            className="inline-flex items-center gap-1 rounded-full bg-surface border border-border text-ink px-2.5 py-1 font-semibold"
+          >
+            <Phone size={12} aria-hidden="true" />
+            2477
+          </a>
+        </div>
+      </div>
+
+      <div className="w-full max-w-lg bg-surface rounded-2xl shadow-sm border border-border overflow-hidden">
+        {/* Card Header with Voice Engine Toggle Pill */}
+        <div className="bg-teal text-teal-foreground px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Phone size={17} aria-hidden="true" className="shrink-0" />
+            <h1 className="font-semibold text-sm sm:text-base truncate">24X Voice · {meta.label}</h1>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setTtsMode((m) => (m === 'cloud' ? 'browser' : 'cloud'))}
+              aria-label="Toggle Cloud or Browser voice"
+              className="text-[11px] font-medium bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full transition-colors"
+            >
+              {ttsMode === 'cloud' ? '✨ Cloud Voice' : '⚡ Browser Voice'}
+            </button>
+            {callState === 'connected' && (
+              <span className="text-xs bg-black/20 px-2.5 py-1 rounded-full font-mono tabular-nums">
+                {fmt(duration)}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="p-5 min-h-[440px] flex flex-col">
           {/* IDLE */}
           {callState === 'idle' && (
             <div className="flex-1 flex flex-col items-center justify-center text-center space-y-5">
-              <div className="w-28 h-28 bg-mist rounded-full flex items-center justify-center text-5xl relative">
-                <span className="relative z-10">🎙️</span>
+              <div className="w-24 h-24 bg-mist rounded-full flex items-center justify-center relative">
+                <Mic size={38} className="text-deep-teal relative z-10" aria-hidden="true" />
                 <div className="absolute inset-0 rounded-full border-2 border-teal/30 animate-ping opacity-30" />
               </div>
-              <div>
-                <h2 className="text-xl font-bold text-ink">Speak in {meta.label}</h2>
-                <p className="text-sm text-muted mt-2 px-6 leading-relaxed">
-                  Turn on your microphone and talk naturally. Our AI listens in {meta.label}, understands,
-                  and responds aloud using realistic cloud voices.
+
+              <div className="space-y-2 max-w-sm">
+                <h2 className="text-xl font-bold text-ink">{t.channel_voice} · {meta.label}</h2>
+                <p className="text-sm text-muted leading-relaxed">
+                  {t.channel_voice_desc}. {t.hero_subtitle}.
                 </p>
               </div>
 
-              {/* Voice quality toggle hint */}
-              {ttsMode === 'browser' && (
-                <p className="text-xs text-muted bg-amber-50 border border-amber-200 rounded-lg px-4 py-2">
-                  ⚡ Browser TTS active — for ultra-realistic voices, add
-                  <code className="ml-1 font-mono bg-amber-100 px-1 rounded">GOOGLE_CLOUD_TTS_API_KEY</code>
-                  to <code className="ml-1 font-mono bg-amber-100 px-1 rounded">.env.local</code>
-                </p>
-              )}
-
-              <button onClick={startCall} className="btn-primary w-full py-4 text-base flex items-center justify-center gap-2">
-                📞 Start Call
+              <button
+                type="button"
+                onClick={startCall}
+                className="btn-primary w-full py-3.5 text-base flex items-center justify-center gap-2"
+              >
+                <Phone size={18} aria-hidden="true" />
+                <span>Start Voice Support</span>
               </button>
-              <div className="flex items-center gap-4 text-xs text-muted">
-                <span>🎧 Use headphones for best experience</span>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted">
+                <span className="inline-flex items-center gap-1">
+                  <Headphones size={13} aria-hidden="true" /> Headphones recommended
+                </span>
                 <span>·</span>
-                <span>🛡️ Nothing recorded or stored</span>
+                <span className="inline-flex items-center gap-1">
+                  <Shield size={13} aria-hidden="true" /> Private &amp; confidential
+                </span>
               </div>
             </div>
           )}
@@ -375,111 +1075,242 @@ export default function VoiceCallPage() {
           {/* RINGING */}
           {callState === 'ringing' && (
             <div className="flex-1 flex flex-col items-center justify-center text-center space-y-4">
-              <div className="relative">
-                <div className="w-24 h-24 bg-mist rounded-full flex items-center justify-center text-5xl absolute inset-0 animate-ping opacity-20" />
-                <div className="w-24 h-24 bg-mist rounded-full flex items-center justify-center text-5xl relative z-10">📞</div>
+              <div className="w-24 h-24 bg-mist rounded-full flex items-center justify-center">
+                <Phone size={36} className="text-deep-teal animate-pulse" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-lg font-semibold text-ink">Connecting…</p>
-                <p className="text-sm text-muted mt-1">24X Voice Agent · {meta.label}</p>
-              </div>
-              <div className="flex gap-1">
-                {[0,1,2].map(i => <div key={i} className="w-2 h-2 bg-teal rounded-full animate-bounce" style={{ animationDelay: `${i * 150}ms` }} />)}
+                <p className="text-lg font-semibold text-ink">{t.status_connecting}</p>
+                <p className="text-sm text-muted mt-1">24X Voice · {meta.label}</p>
               </div>
             </div>
           )}
 
           {/* CONNECTED */}
           {callState === 'connected' && (
-            <>
-              {error && <div className="mb-3 p-3 bg-risk-high/10 border border-risk-high text-risk-high rounded-xl text-xs">{error}</div>}
-
-              {/* Live status pill */}
-              <div className="text-center mb-4">
-                <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium border ${
-                  phase === 'listening'  ? 'bg-mist border-border text-teal' :
-                  phase === 'thinking'   ? 'bg-amber-50 border-amber-200 text-amber-700' :
-                                            'bg-deep-teal/10 border-deep-teal/30 text-deep-teal'
-                }`}>
-                  <span className={`w-2.5 h-2.5 rounded-full ${
-                    phase === 'listening'  ? 'bg-teal animate-pulse' :
-                    phase === 'thinking'   ? 'bg-amber-500 animate-pulse' : 'bg-deep-teal'
-                  }`} />
-                  {phase === 'listening'  ? '🎤 Listening — speak now' :
-                   phase === 'thinking'   ? '💭 AI thinking…' :
-                                            '🗣️ Speaking…'}
-                </div>
-                <p className="text-xs text-muted mt-1">{ttsMode === 'cloud' ? '✨ Cloud neural voices' : '⚡ Browser voices'}</p>
-              </div>
-
-              {/* Transcript */}
-              <div className="flex-1 bg-sand rounded-xl p-3 overflow-y-auto space-y-2 mb-4 text-sm max-h-[200px]">
-                {transcript.map((line, idx) => (
-                  <div key={idx} className={line.role === 'user' ? 'text-right' : 'text-left'}>
-                    <span className={`inline-block px-3 py-2 rounded-2xl max-w-[88%] text-xs leading-relaxed ${
-                      line.role === 'user' ? 'bg-teal text-white rounded-br-sm' : 'bg-white border border-border text-ink rounded-bl-sm'
-                    }`}>{line.text}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Controls */}
-              {/* Push-to-talk mic (Firefox / Safari) — hidden on Chrome where realtime STT runs */}
-              {!sttSupported && (
-                <div className="mb-3">
-                  <button
-                    onClick={() => (recording ? stopAndTranscribe() : startRecording())}
-                    className={`w-full py-3 rounded-full text-sm font-semibold transition-all ${
-                      recording
-                        ? 'bg-risk-critical text-white animate-pulse'
-                        : 'bg-teal text-white hover:bg-deep-teal'
-                    }`}
-                  >
-                    {recording ? '⏹ Stop & Send' : '🎙️ Hold to Talk'}
-                  </button>
-                  {recording && <p className="text-center text-xs text-muted mt-1">Listening… tap stop when you're done</p>}
+            <div className="flex-1 flex flex-col space-y-3">
+              {error && (
+                <div
+                  role="alert"
+                  className="p-3 bg-risk-high/10 border border-risk-high/40 text-ink rounded-xl text-xs"
+                >
+                  {error}
                 </div>
               )}
 
-              {/* Text fallback — available in every browser, including Firefox */}
+              {cloudKeyMissing && (
+                <div className="p-2.5 bg-mist/60 border border-border rounded-xl text-[11px] text-muted text-center">
+                  Using browser voice fallback (set <code className="font-mono">GOOGLE_CLOUD_TTS_API_KEY</code> for Cloud voices).
+                </div>
+              )}
+              {/* STT mode indicator */}
+              {sttMode === 'text' && (
+                <div className="p-2.5 bg-risk-critical/10 border border-risk-critical/40 rounded-xl text-[11px] text-risk-critical text-center">
+                  Text input mode — tap below to type your message.
+                </div>
+              )}
+              {sttMode === 'media-recorder' && (
+                <div className="p-2.5 bg-mist/60 border border-teal/40 rounded-xl text-[11px] text-teal-foreground text-center">
+                  Recording mode — speak after tapping "Tap to Speak", or type below.
+                </div>
+              )}
+              {sttMode === 'browser' && (
+                <div className="p-2.5 bg-mist/60 border border-teal/40 rounded-xl text-[11px] text-teal-foreground text-center">
+                  Browser listening — if connection issues occur, mode will auto-switch.
+                </div>
+              )}
+
+              {/* Live status pill + Mic audio visualizer */}
+              <div className="text-center space-y-2" role="status" aria-live="polite">
+                <div
+                  className={cn(
+                    'inline-flex items-center gap-2.5 px-4 py-2 rounded-full text-xs sm:text-sm font-medium border',
+                    phase === 'listening'
+                      ? 'bg-mist border-teal/30 text-deep-teal'
+                      : phase === 'thinking'
+                        ? 'bg-risk-moderate/15 border-risk-moderate/40 text-ink'
+                        : 'bg-teal/15 border-teal/40 text-deep-teal'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'w-2.5 h-2.5 rounded-full',
+                      phase === 'listening'
+                        ? 'bg-teal animate-pulse'
+                        : phase === 'thinking'
+                          ? 'bg-risk-moderate animate-pulse'
+                          : 'bg-deep-teal'
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {phase === 'listening'
+                      ? t.status_listening
+                      : phase === 'thinking'
+                        ? t.status_thinking
+                        : t.status_speaking}
+                  </span>
+
+                  {/* Live Mic Volume Bars */}
+                  {phase === 'listening' && (
+                    <span className="inline-flex items-end gap-0.5 h-4 ml-1" aria-hidden="true">
+                      {micLevels.map((lvl, idx) => (
+                        <span
+                          key={idx}
+                          className="w-1 rounded-full bg-teal transition-all duration-75"
+                          style={{ height: `${Math.max(20, lvl)}%` }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                </div>
+
+                {prosodyCue !== 'steady' && (
+                  <p className="text-[11px] text-muted">
+                    {prosodyCue === 'rapid_agitated'
+                      ? 'Adapting to fast pace — taking a calm, unhurried tone'
+                      : prosodyCue === 'slow_fatigued'
+                        ? 'Adapting to low energy — keeping things gentle'
+                        : 'Take all the time you need — zero rush'}
+                  </p>
+                )}
+              </div>
+
+              {/* Transcript + Live Interim Bubble */}
+              <div className="flex-1 bg-sand rounded-xl p-3 overflow-y-auto space-y-2.5 max-h-[220px] min-h-[160px] border border-border/60">
+                {transcript.map((line, idx) => (
+                  <div key={idx} className={line.role === 'user' ? 'text-right' : 'text-left'}>
+                    <span
+                      className={cn(
+                        'inline-block px-3.5 py-2 rounded-2xl max-w-[88%] text-xs leading-relaxed',
+                        line.role === 'user'
+                          ? 'bg-teal text-teal-foreground rounded-br-sm'
+                          : 'bg-surface border border-border text-ink rounded-bl-sm'
+                      )}
+                    >
+                      {line.text}
+                    </span>
+                  </div>
+                ))}
+
+                {interimText && (
+                  <div className="text-right">
+                    <span className="inline-block px-3.5 py-2 rounded-2xl rounded-br-sm max-w-[88%] text-xs leading-relaxed bg-teal/20 border border-teal/40 text-ink animate-pulse">
+                      <span className="block text-[10px] font-semibold text-deep-teal mb-0.5">
+                        You (speaking…)
+                      </span>
+                      {interimText}
+                    </span>
+                  </div>
+                )}
+
+                <div ref={transcriptEndRef} />
+              </div>
+
+              {(riskTier === 'high' || riskTier === 'critical' || emergencyRequired) && (
+                <ImmediateSupportCard
+                  compact
+                  riskTier={riskTier}
+                  emergencyRequired={emergencyRequired}
+                  suggestedActions={suggestedActions}
+                  onOpenCalmNow={() => setCalmOpen(true)}
+                />
+              )}
+
+              {/* Push-to-talk mic for browsers without Web SpeechRecognition */}
+              {!sttSupported && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => (recording ? stopAndTranscribe() : startRecording())}
+                    className={cn(
+                      'w-full py-2.5 rounded-full text-sm font-semibold transition-colors flex items-center justify-center gap-2',
+                      recording
+                        ? 'bg-risk-critical text-white animate-pulse'
+                        : 'bg-teal hover:bg-deep-teal text-teal-foreground'
+                    )}
+                  >
+                    {recording ? <MicOff size={16} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
+                    <span>{recording ? 'Stop & Send' : 'Tap to Speak'}</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Text fallback */}
               <form
-                className="mb-3 flex gap-2"
-                onSubmit={(e) => { e.preventDefault(); submitTyped() }}
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  submitTyped()
+                }}
               >
+                <label htmlFor="voice-typed-input" className="sr-only">
+                  {t.chat_placeholder}
+                </label>
                 <input
+                  id="voice-typed-input"
                   value={typedText}
                   onChange={(e) => setTypedText(e.target.value)}
                   placeholder={`Type in ${meta.label}…`}
-                  className="flex-1 px-4 py-2.5 rounded-full text-sm bg-sand border border-border focus:outline-none focus:ring-2 focus:ring-teal/50 text-ink"
+                  className="flex-1 px-4 py-2.5 rounded-full text-sm bg-sand border border-border focus:outline-none focus:ring-2 focus:ring-teal/50 text-ink placeholder:text-muted"
                 />
                 <button
                   type="submit"
                   disabled={!typedText.trim() || phase === 'thinking'}
-                  className="px-4 py-2.5 rounded-full text-sm font-semibold bg-teal text-white disabled:opacity-40 transition-colors"
+                  aria-label={t.send}
+                  className="px-4 py-2.5 rounded-full text-sm font-semibold bg-teal hover:bg-deep-teal text-teal-foreground disabled:opacity-40 transition-colors flex items-center gap-1"
                 >
-                  Send
+                  <Send size={15} aria-hidden="true" />
+                  <span className="hidden sm:inline">{t.send}</span>
                 </button>
               </form>
 
-              <div className="flex gap-2">
-                <button onClick={endCall} className="flex-1 py-2.5 bg-risk-critical hover:bg-red-600 text-white font-semibold rounded-full text-sm transition-colors">
-                  📴 End Call
-                </button>
-              </div>
-            </>
+              <button
+                type="button"
+                onClick={endCall}
+                className="w-full py-2.5 bg-risk-critical hover:opacity-90 text-white font-semibold rounded-full text-sm transition-opacity"
+              >
+                End Call
+              </button>
+            </div>
           )}
 
           {/* ENDED */}
           {callState === 'ended' && (
             <div className="flex-1 flex flex-col items-center justify-center text-center space-y-5">
-              <div className="w-20 h-20 bg-sand rounded-full flex items-center justify-center text-3xl">📴</div>
+              <div className="w-20 h-20 bg-mist rounded-full flex items-center justify-center">
+                <Phone size={30} className="text-deep-teal" aria-hidden="true" />
+              </div>
               <div>
                 <h2 className="text-xl font-bold text-ink">Call Ended</h2>
-                <p className="text-sm text-muted mt-2">Duration: {fmt(duration)} · Thank you for talking with us.</p>
+                <p className="text-sm text-muted mt-1.5">
+                  Duration: {fmt(duration)} · Thank you for talking with us.
+                </p>
               </div>
-              <p className="text-sm text-muted px-6">Help is always at <strong className="text-teal">1191</strong>. 💙</p>
-              <button onClick={() => { setCallState('idle'); setTranscript([]); setDuration(0); setError('') }} className="btn-secondary">
-                🔄 New Call
+              <div className="flex flex-wrap justify-center gap-2">
+                <a
+                  href="tel:1191"
+                  className="btn-secondary text-xs py-2 px-4 inline-flex items-center gap-1.5"
+                >
+                  <Phone size={14} aria-hidden="true" />
+                  <span>{t.call_samaritans}</span>
+                </a>
+                <Link href="/safety" className="btn-secondary text-xs py-2 px-4">
+                  {t.open_safety_plan}
+                </Link>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCallState('idle')
+                  setTranscript([])
+                  setInterimText('')
+                  setDuration(0)
+                  setError('')
+                }}
+                className="btn-primary inline-flex items-center gap-2"
+              >
+                <RotateCcw size={15} aria-hidden="true" />
+                <span>New Call</span>
               </button>
             </div>
           )}
@@ -487,7 +1318,7 @@ export default function VoiceCallPage() {
       </div>
 
       <p className="mt-4 text-xs text-muted text-center px-6">
-        🛡️ Your voice stays on your device. Nothing is stored on our servers.
+        Your voice stays private. No audio recordings are stored.
       </p>
     </main>
   )
