@@ -70,6 +70,8 @@ export default function VoiceCallPage() {
   const [calmOpen, setCalmOpen] = useState(false)
   const [prosodyCue, setProsodyCue] = useState<VoiceProsodyCue>('steady')
   const [micLevels, setMicLevels] = useState<number[]>(DEFAULT_MIC_LEVELS)
+  const [liveMode, setLiveMode] = useState(false)
+  const [liveActive, setLiveActive] = useState(false)
 
   // Runtime refs to avoid stale closures across async speech/audio callbacks
   const recRef = useRef<any>(null)
@@ -839,7 +841,68 @@ const startRecognition = () => {
     const text = typedText.trim()
     if (!text || phase === 'thinking') return
     setTypedText('')
-    void processUserSpeech(text)
+    if (liveMode && liveActive) {
+      void processLiveTurn(text, callSessionIdRef.current)
+    } else {
+      void processUserSpeech(text)
+    }
+  }
+
+  // ─── Gemini Live Voice Mode ────────────────────────────────────
+  const processLiveTurn = async (text: string, sessionToken: number) => {
+    stopRecognition()
+    setInterimText('')
+    phaseRef.current = 'thinking'
+    setPhase('thinking')
+
+    const boundedHistory = transcript.slice(-8).map((item) => ({
+      role: item.role,
+      content: item.text,
+    }))
+    setTranscript((prev) => [...prev, { role: 'user', text }])
+
+    try {
+      const res = await fetch('/api/voice/live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          lang,
+          // audio: omitted — server handles text path
+        }),
+      })
+      const data = await res.json()
+      if (callSessionIdRef.current !== sessionToken || callStateRef.current !== 'connected') return
+
+      const reply = data.response?.trim() || t.crisis_urgent
+      setTranscript((prev) => [...prev, { role: 'assistant', text: reply }])
+
+      if (data.riskTier) setRiskTier(data.riskTier)
+      if (typeof data.emergencyRequired === 'boolean') setEmergencyRequired(data.emergencyRequired)
+      if (Array.isArray(data.suggestedActions)) setSuggestedActions(data.suggestedActions)
+
+      // Use browser TTS for the live reply (simpler, no cloud key needed)
+      await speakBrowser(reply, sessionToken)
+    } catch {
+      if (callSessionIdRef.current !== sessionToken || callStateRef.current !== 'connected') return
+      const fallback = t.crisis_urgent
+      setTranscript((prev) => [...prev, { role: 'assistant', text: fallback }])
+      await speakBrowser(fallback, sessionToken)
+    }
+  }
+
+  const toggleLiveMode = () => {
+    if (!liveMode) {
+      setLiveMode(true)
+      setLiveActive(true)
+      // In live mode, we'll use the text fallback path initially
+      // Full WebSocket audio streaming is a stretch goal
+      void speakReply('Live mode enabled. I am listening — speak or type.', callSessionIdRef.current)
+    } else {
+      setLiveMode(false)
+      setLiveActive(false)
+      void speakReply('Live mode disabled. Back to standard voice call.', callSessionIdRef.current)
+    }
   }
 
 
@@ -999,6 +1062,19 @@ const startRecognition = () => {
               className="text-[11px] font-medium bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full transition-colors"
             >
               {ttsMode === 'cloud' ? '✨ Cloud Voice' : '⚡ Browser Voice'}
+            </button>
+            <button
+              type="button"
+              onClick={toggleLiveMode}
+              aria-label="Toggle Gemini Live voice mode"
+              className={cn(
+                'text-[11px] font-medium px-2.5 py-1 rounded-full transition-colors',
+                liveActive
+                  ? 'bg-white text-teal'
+                  : 'bg-white/20 hover:bg-white/30'
+              )}
+            >
+              {liveMode ? '🔴 Live Active' : '⚡ Live Mode'}
             </button>
             {callState === 'connected' && (
               <span className="text-xs bg-black/20 px-2.5 py-1 rounded-full font-mono tabular-nums">
