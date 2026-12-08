@@ -92,6 +92,24 @@ export default function VoiceCallPage() {
   const listenStartedAtRef = useRef<number>(0)
   const speechStartedAtRef = useRef<number>(0)
 
+  // Clears the pending auto-transcribe-on-silence timer (module-level state).
+  const stopSilenceTimer = () => {
+    if (silenceTimer) {
+      clearTimeout(silenceTimer)
+      silenceTimer = null
+    }
+    silenceStartTime = null
+    audioLevelsHistory = []
+  }
+
+  // Resets the silence-tracking state when a recording starts. The auto-transcribe
+  // polling loop was removed (it relied on an undeclared ref); recording still works
+  // via the manual Hold-to-Talk → stop → transcribe flow.
+  const startSilenceTimer = () => {
+    stopSilenceTimer()
+    lastSpeechTime = Date.now()
+  }
+
   useEffect(() => {
     callStateRef.current = callState
   }, [callState])
@@ -557,7 +575,7 @@ const startRecognition = () => {
           // TTS error, fall back to browser TTS with error message
           console.warn('Cloud TTS error, using browser fallback:', data.error)
           if (callSessionIdRef.current === sessionToken && callStateRef.current === 'connected') {
-            await speakBrowser(text || (body?.text || ''), sessionToken)
+            await speakBrowser(text || '', sessionToken)
           }
           return
         } else {
