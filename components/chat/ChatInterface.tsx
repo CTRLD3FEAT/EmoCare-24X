@@ -301,7 +301,11 @@ export default function ChatInterface() {
             aria-live="polite"
             className="mr-auto bg-surface border border-border px-4 py-3 rounded-2xl rounded-bl-sm max-w-[80%] flex items-center gap-2"
           >
-            <span className="w-2 h-2 rounded-full bg-teal animate-pulse" aria-hidden="true" />
+            <span className="flex items-center gap-1" aria-hidden="true">
+              <span className="w-1.5 h-1.5 rounded-full bg-teal animate-pulse" style={{ animationDelay: '0ms' }} />
+              <span className="w-1.5 h-1.5 rounded-full bg-teal animate-pulse" style={{ animationDelay: '150ms' }} />
+              <span className="w-1.5 h-1.5 rounded-full bg-teal animate-pulse" style={{ animationDelay: '300ms' }} />
+            </span>
             <span className="text-muted text-xs font-medium">{t.status_thinking}</span>
           </div>
         )}
@@ -325,7 +329,7 @@ export default function ChatInterface() {
                 <p className="font-medium text-ink mb-1">
                   {suggestedActions.length} gentle next step{suggestedActions.length > 1 ? 's' : ''}
                 </p>
-                <ul className="space-y-1.5 text-[10px]">
+                <ul className="space-y-1.5 text-xs">
                   {suggestedActions.map((action, i) => (
                     <li key={i} className="flex items-center gap-2">
                       <span className="flex-1">{i + 1}.</span>

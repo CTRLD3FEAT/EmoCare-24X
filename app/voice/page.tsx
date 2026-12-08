@@ -47,51 +47,6 @@ const AUDIO_LEVEL_HISTORY_SIZE = 10
 
 const isLoudEnough = (level: number) => level > 15 // threshold for "speaking"
 
-// Track audio activity to detect actual silence
-useEffect(() => {
-  let levelCheckTimer: ReturnType<typeof setTimeout> | null = null
-
-  const checkAudioLevel = () => {
-    if (!isRecordingRef.current) return
-    // Get average mic level from visualizer
-    const levels = micLevelsRef.current
-    if (levels && levels.length > 0) {
-      const avgLevel = levels.reduce((a: number, b: number) => a + b, 0) / levels.length
-      audioLevelsHistory.push(avgLevel)
-      if (audioLevelsHistory.length > AUDIO_LEVEL_HISTORY_SIZE) {
-        audioLevelsHistory.shift()
-      }
-    }
-    // Check if we've been silent for SILENCE_TIMEOUT_MS
-    if (audioLevelsHistory.length >= AUDIO_LEVEL_HISTORY_SIZE) {
-      const allSilent = audioLevelsHistory.every(isLoudEnough === false)
-      if (allSilent && !silenceTimer) {
-        silenceStartTime = Date.now()
-        silenceTimer = setTimeout(() => {
-          if (isRecordingRef.current && mediaRecRef.current) {
-            transcribeRecording()
-          }
-          silenceTimer = null
-          audioLevelsHistory = []
-        }, SILENCE_TIMEOUT_MS)
-      } else if (!allSilent && silenceTimer) {
-        // User started speaking again, reset the timer
-        clearTimeout(silenceTimer)
-        silenceTimer = null
-        silenceStartTime = null
-        audioLevelsHistory = []
-      }
-    }
-    levelCheckTimer = setTimeout(checkAudioLevel, 500)
-  }
-
-  levelCheckTimer = setTimeout(checkAudioLevel, 500)
-
-  return () => {
-    if (levelCheckTimer) clearTimeout(levelCheckTimer)
-  }
-}, [isRecordingRef.current, micLevelsRef.current])
-
 export default function VoiceCallPage() {
   const { language, t } = useLanguage()
   const lang: Language = language === 'si' || language === 'ta' || language === 'en' ? language : 'en'

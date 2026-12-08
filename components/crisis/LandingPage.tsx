@@ -66,7 +66,7 @@ export default function LandingPage() {
           transition={{ duration: 0.45 }}
           className="text-center mb-8 max-w-md"
         >
-          <h1 className="text-4xl md:text-5xl font-bold text-deep-teal mb-2">
+          <h1 className="text-4xl md:text-5xl font-bold text-deep-teal mb-2 [text-wrap:balance]">
             24<span className="text-teal">X</span>
           </h1>
           <p className="text-base sm:text-lg text-ink font-medium">{t.hero_title}</p>
@@ -114,7 +114,7 @@ export default function LandingPage() {
           transition={{ delay: 0.2 }}
           className="w-full max-w-md"
         >
-          <h2 className="text-lg font-semibold text-center mb-4 text-ink">{t.choose_channel}</h2>
+          <h2 className="text-lg font-semibold text-center mb-4 text-ink [text-wrap:balance]">{t.choose_channel}</h2>
           <div className="space-y-3">
             {channels.map((channel) => {
               const Icon = channel.icon
@@ -124,7 +124,9 @@ export default function LandingPage() {
                   type="button"
                   onClick={() => handleChannelSelect(channel.id)}
                   className={cn(
-                    'w-full flex items-center gap-4 p-4 sm:p-5 rounded-2xl border-2 transition-all hover:shadow-sm bg-surface text-left',
+                    'w-full flex items-center gap-4 p-4 sm:p-5 rounded-2xl border-2 bg-surface text-left ' +
+                      'transition-[border-color,box-shadow,background-color,transform] duration-150 ease-out ' +
+                      'hover:shadow-sm active:scale-[0.97]',
                     selectedChannel === channel.id
                       ? 'border-teal bg-mist'
                       : 'border-border hover:border-teal/50'
@@ -157,14 +159,14 @@ export default function LandingPage() {
           <div className="flex flex-wrap justify-center gap-2">
             <a
               href="tel:1191"
-              className="inline-flex items-center gap-1.5 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-4 py-2.5 text-xs font-semibold transition-colors"
             >
               <Phone size={12} aria-hidden="true" />
               <span>{t.call_samaritans}</span>
             </a>
             <a
               href="tel:2477"
-              className="inline-flex items-center gap-1.5 rounded-full bg-mist hover:bg-teal hover:text-teal-foreground text-deep-teal px-3.5 py-1.5 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-mist hover:bg-teal hover:text-teal-foreground text-deep-teal px-4 py-2.5 text-xs font-semibold transition-colors"
             >
               <Phone size={12} aria-hidden="true" />
               <span>{t.call_sama_sevana}</span>
