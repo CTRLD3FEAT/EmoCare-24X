@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { TextToSpeechClient } from '@google-cloud/text-to-speech'
 
 // ─── Browser TTS fallback using Web Speech API ──────────────────────────
 function speakWithBrowserTTS(text: string, lang: string): Promise<void> {
@@ -116,7 +117,12 @@ function speakWithBrowserTTS(text: string, lang: string): Promise<void> {
 }
 
 // ─── Voice config for GCP TTS ───────────────────────────────────────────
-const VOICE_CONFIG = {
+interface TtsVoice {
+  name: string
+  lang: string
+  speakingRate: number
+}
+const VOICE_CONFIG: Partial<Record<'en' | 'ta' | 'si', TtsVoice>> = {
   en: {
     name: 'en-US-Chirp3-HD-Aoede',
     lang: 'en-US',
@@ -128,9 +134,6 @@ const VOICE_CONFIG = {
     speakingRate: 0.92,
   },
   // Sinhala is not supported in Google Cloud TTS, so we use browser fallback
-  si: {
-    // No GCP config - will use browser fallback
-  },
 }
 
 // ─── Advanced text preprocessing for natural TTS ────────────────────────
@@ -196,9 +199,11 @@ function estimateDuration(cleanText: string): number {
 }
 
 export async function POST(request: NextRequest) {
+  let rawTextForError = ''
   try {
     const body = await request.json()
     const rawText = String(body?.text || '').trim()
+    rawTextForError = rawText
     const rawLang = body?.lang
     const lang: 'en' | 'ta' | 'si' =
       rawLang === 'si' || rawLang === 'ta' || rawLang === 'en' ? rawLang : 'en'
@@ -286,7 +291,7 @@ export async function POST(request: NextRequest) {
       fallback: 'browser',
       code: 'TTS_ERROR',
       error: message,
-      text: body?.text || '',
+      text: rawTextForError,
     }, { status: 500 })
   }
 }
