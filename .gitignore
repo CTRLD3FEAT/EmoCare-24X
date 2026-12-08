@@ -30,6 +30,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# claude code (local harness/session artifacts — never commit)
+.claude/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
