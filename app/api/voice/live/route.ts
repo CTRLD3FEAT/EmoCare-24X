@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
 
     // If audio blob was sent instead of text, transcribe/analyze it via Gemini Flash
     if (!spokenText && audioB64) {
-      const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
+      const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash' })
       const result = await model.generateContent([
         { text: 'Transcribe this recorded voice message verbatim in its original language. Return ONLY the transcribed text.' },
         { inlineData: { data: audioB64, mimeType } }
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     // 2. Generate compassionate response via Gemini
     const chatModel = genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash-lite',
+      model: 'gemini-3.5-flash-lite',
       systemInstruction: `You are 24X, a compassionate, culturally-attuned mental health crisis companion in Sri Lanka.
 Language: ${lang}. Risk Tier: ${analysis.riskTier}.
 Provide a warm, grounded response. Never validate suicide. Always offer gentle breathing or Samaritans/Sama Sevana hotlines (1191 / 2477) if distress is high.`

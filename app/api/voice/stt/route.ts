@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { transcribeAudio } from '@/lib/gemini'
+import { transcribeWithAzure } from '@/lib/azure/stt'
 import { Language } from '@/types'
 
 // Cross-platform speech-to-text fallback.
@@ -17,8 +18,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'audio is required' }, { status: 400 })
     }
 
+    // Preferred: Microsoft Azure STT when AZURE_SPEECH_KEY + AZURE_SPEECH_REGION
+    // are set and the format is one of wav/mp3/m4a/ogg (the voice page now posts
+    // 16 kHz mono WAV). Returns null otherwise → Gemini fallback below.
+    const azureText = await transcribeWithAzure(audio, mimeType, lang)
+    if (azureText) {
+      return NextResponse.json({ text: azureText, sttUsed: 'azure' })
+    }
+
     const text = await transcribeAudio(audio, mimeType, lang)
-    return NextResponse.json({ text })
+    return NextResponse.json({ text, sttUsed: 'gemini' })
   } catch (error) {
     console.error('STT API error:', error)
     return NextResponse.json(

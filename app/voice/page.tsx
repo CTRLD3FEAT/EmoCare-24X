@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Phone, Mic, MicOff, Send, Shield, Headphones, RotateCcw } from 'lucide-react'
 import { useLanguage } from '@/components/crisis/LanguageProvider'
@@ -47,6 +47,100 @@ const AUDIO_LEVEL_HISTORY_SIZE = 10
 
 const isLoudEnough = (level: number) => level > 15 // threshold for "speaking"
 
+// ─── Client-side audio re-encode to 16 kHz mono WAV ─────────────────────
+// The recorder emits webm/opus (Chrome) or m4a (Safari). Azure's single-file
+// STT only ingests wav/mp3/m4a/ogg, so we decode the clip via AudioContext and
+// re-emit it as 16 kHz mono 16-bit PCM WAV. Gemini accepts WAV too, so the
+// fallback path is unaffected. Returns null if decoding is unavailable, in
+// which the caller posts the native format (still handled by Gemini).
+function downmixToMono(buf: AudioBuffer): Float32Array {
+  const ch0 = buf.getChannelData(0)
+  if (buf.numberOfChannels === 1) return ch0
+  const ch1 = buf.getChannelData(1)
+  const out = new Float32Array(ch0.length)
+  for (let i = 0; i < out.length; i += 1) out[i] = (ch0[i] + ch1[i]) * 0.5
+  return out
+}
+
+function float32ToWav(samples: Float32Array, sampleRate: number): ArrayBuffer {
+  const numChannels = 1
+  const bytesPerSample = 2
+  const dataLen = samples.length * bytesPerSample
+  const buffer = new ArrayBuffer(44 + dataLen)
+  const view = new DataView(buffer)
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i += 1) view.setUint8(off + i, s.charCodeAt(i))
+  }
+  writeStr(0, 'RIFF')
+  view.setUint32(4, 36 + dataLen, true)
+  writeStr(8, 'WAVE')
+  writeStr(12, 'fmt ')
+  view.setUint32(16, 16, true) // fmt chunk size
+  view.setUint16(20, 1, true) // PCM
+  view.setUint16(22, numChannels, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * numChannels * bytesPerSample, true) // byte rate
+  view.setUint16(32, numChannels * bytesPerSample, true) // block align
+  view.setUint16(34, 16, true) // bits per sample
+  writeStr(36, 'data')
+  view.setUint32(40, dataLen, true)
+  let off = 44
+  for (let i = 0; i < samples.length; i += 1) {
+    let s = Math.max(-1, Math.min(1, samples[i]))
+    s = s < 0 ? s * 0x8000 : s * 0x7fff
+    view.setInt16(off, s, true)
+    off += 2
+  }
+  return buffer
+}
+
+function bufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf)
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    let s = ''
+    const end = Math.min(i + chunk, bytes.length)
+    for (let j = i; j < end; j += 1) s += String.fromCharCode(bytes[j])
+    binary += s
+  }
+  return btoa(binary)
+}
+
+async function encodeWav16kMono(blob: Blob): Promise<{ base64: string; mimeType: string } | null> {
+  try {
+    const arrayBuffer = await blob.arrayBuffer()
+    // Matches the (window as any) idiom used by lib/gemini.ts for browser API access
+    const AC = (window as any).AudioContext || (window as any).webkitAudioContext
+    if (!AC) return null
+    const ctx: AudioContext = new AC()
+    let decoded: AudioBuffer
+    try {
+      decoded = await ctx.decodeAudioData(arrayBuffer)
+    } finally {
+      void ctx.close()
+    }
+
+    const mono = downmixToMono(decoded)
+    const targetRate = 16000
+    const ratio = decoded.sampleRate / targetRate
+    const outLen = Math.max(1, Math.round(mono.length / ratio))
+    const out = new Float32Array(outLen)
+    for (let i = 0; i < outLen; i += 1) {
+      const pos = i * ratio
+      const a = Math.floor(pos)
+      const b = Math.min(a + 1, mono.length - 1)
+      const frac = pos - a
+      out[i] = mono[a] * (1 - frac) + mono[b] * frac
+    }
+
+    const wav = float32ToWav(out, targetRate)
+    return { base64: bufferToBase64(wav), mimeType: 'audio/wav' }
+  } catch {
+    return null
+  }
+}
+
 export default function VoiceCallPage() {
   const { language, t } = useLanguage()
   const lang: Language = language === 'si' || language === 'ta' || language === 'en' ? language : 'en'
@@ -72,6 +166,7 @@ export default function VoiceCallPage() {
   const [micLevels, setMicLevels] = useState<number[]>(DEFAULT_MIC_LEVELS)
   const [liveMode, setLiveMode] = useState(false)
   const [liveActive, setLiveActive] = useState(false)
+  const [isMuted, setIsMuted] = useState(false)
 
   // Runtime refs to avoid stale closures across async speech/audio callbacks
   const recRef = useRef<any>(null)
@@ -93,6 +188,14 @@ export default function VoiceCallPage() {
   const transcriptEndRef = useRef<HTMLDivElement>(null)
   const listenStartedAtRef = useRef<number>(0)
   const speechStartedAtRef = useRef<number>(0)
+  const isMutedRef = useRef(false)
+  // Remembers the MediaRecorder's real output mime type. stopRecording() nulls
+  // mediaRecRef before the async onstop → transcribeRecording() fires, so the
+  // blob's mime would otherwise be lost and default to webm even for mp4.
+  const recordMimeRef = useRef<string>('audio/webm')
+  // Latest partial utterance from browser SpeechRecognition, readable from
+  // event handlers without stale-closure issues (used to flush on mute).
+  const interimTextRef = useRef<string>('')
 
   // Clears the pending auto-transcribe-on-silence timer (module-level state).
   const stopSilenceTimer = () => {
@@ -119,6 +222,16 @@ export default function VoiceCallPage() {
   useEffect(() => {
     phaseRef.current = phase
   }, [phase])
+
+  useEffect(() => {
+    isMutedRef.current = isMuted
+    // Muting must stop any in-flight recognition immediately (both STT modes).
+    if (isMuted) {
+      stopRecognition()
+      stopRecording()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMuted])
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -208,9 +321,9 @@ export default function VoiceCallPage() {
     }
   }, [sttMode])
 
-  // Live Web Audio API AnalyserNode mic meter while listening
+  // Live Web Audio API AnalyserNode mic meter while listening (stops when muted)
   useEffect(() => {
-    if (callState !== 'connected' || phase !== 'listening') {
+    if (callState !== 'connected' || phase !== 'listening' || isMuted) {
       stopMicMeter()
       return
     }
@@ -271,7 +384,7 @@ export default function VoiceCallPage() {
       cancelled = true
       stopMicMeter()
     }
-  }, [callState, phase])
+  }, [callState, phase, isMuted])
 
   // Cleanup on unmount
   useEffect(() => {
@@ -347,6 +460,7 @@ export default function VoiceCallPage() {
 
 const startRecognition = () => {
   if (
+    isMutedRef.current ||
     startingRecRef.current ||
     recRef.current ||
     !shouldListenRef.current ||
@@ -390,11 +504,13 @@ const startRecognition = () => {
       }
 
       if (interim.trim()) {
+        interimTextRef.current = interim.trim()
         setInterimText(interim.trim())
       }
 
       const cleanFinal = finalTranscript.trim()
       if (cleanFinal) {
+        interimTextRef.current = ''
         setInterimText('')
         const cue = computeClientProsodyCue(
           cleanFinal,
@@ -448,7 +564,7 @@ const startRecognition = () => {
         // Only auto-restart in browser mode; switch to recording if we already switched
         setTimeout(() => {
           if (sttMode === 'browser') startRecognition()
-        }, 260)
+        }, 60)
       }
     }
 
@@ -471,7 +587,7 @@ const startRecognition = () => {
 
 // ─── Push-to-talk recording fallback (Firefox / Safari) ──────
   const startRecording = async () => {
-    if (isSpeakingRef.current || isRecordingRef.current) return
+    if (isMutedRef.current || isSpeakingRef.current || isRecordingRef.current) return
     if (typeof navigator.mediaDevices === 'undefined' || !navigator.mediaDevices.getUserMedia) {
       setError('Microphone not available in this browser — you can type below instead.')
       return
@@ -481,14 +597,20 @@ const startRecognition = () => {
         audio: { echoCancellation: true, noiseSuppression: true },
       })
       mediaStreamRef.current = stream
-      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/mp4')
-          ? 'audio/mp4'
-          : MediaRecorder.isTypeSupported('audio/webm')
-            ? 'audio/webm'
-            : ''
+      // Prefer a container both STT providers accept and that the browser's
+      // AudioContext can decode for the 16 kHz WAV re-encode:
+      //   - audio/ogg;codecs=vorbis  → Firefox (its decodeAudioData handles ogg,
+      //     not the webm/opus it emits by default, which neither provider takes)
+      //   - audio/mp4                → Safari
+      //   - audio/webm;codecs=opus   → Chrome fallback
+      // isTypeSupported() is false for each on browsers that can't emit it, so
+      // the list degrades cleanly per-browser.
+      const mime =
+        ['audio/ogg;codecs=vorbis', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(
+          (m) => MediaRecorder.isTypeSupported(m),
+        ) || ''
       const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+      recordMimeRef.current = mime || 'audio/webm'
       audioChunksRef.current = []
       silenceStartTime = null
       lastSpeechTime = Date.now()
@@ -724,11 +846,14 @@ const startRecognition = () => {
           resolve()
         }
 
-        u.onend = () => setTimeout(done, 180)
+        // Open the mic as soon as the sentence actually finishes. The timer is
+        // only a safety net for browsers (Firefox) where onend silently stalls —
+        // so it tracks real speech length, with a small floor, not a 4s block.
+        u.onend = () => setTimeout(done, 100)
         u.onerror = () => done()
         synth.speak(u)
 
-        const safetyMs = Math.max(4000, sentence.length * 140)
+        const safetyMs = Math.max(700, sentence.length * 110)
         setTimeout(done, safetyMs)
       })
     }
@@ -760,7 +885,7 @@ const startRecognition = () => {
       ) {
         startRecognition()
       }
-    }, 280)
+    }, 60)
   }
 
   // Privacy-preserving client-side speech pacing & pause heuristic (browser memory only)
@@ -891,28 +1016,259 @@ const startRecognition = () => {
     }
   }
 
+  // ─── Minimal Gemini Live bridge (browser → ws://localhost:3005 → Google) ──
+  const [liveWs, setLiveWs] = useState<WebSocket | null>(null)
+  const liveAudioCtxRef = useRef<AudioContext | null>(null)
+  // Live mic-capture pipeline (separate from the 24kHz playback context above)
+  const liveMicCtxRef = useRef<AudioContext | null>(null)
+  const liveMicStreamRef = useRef<MediaStream | null>(null)
+  const liveMicProcRef = useRef<ScriptProcessorNode | null>(null)
+
+  const getOrCreateLiveAudioContext = () => {
+    if (!liveAudioCtxRef.current) {
+      liveAudioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 })
+    }
+    return liveAudioCtxRef.current
+  }
+
+  // ─── Real microphone capture for live voice (16kHz int16 PCM → ws) ─────────
+  // Replaces the old sine-wave placeholder. ScriptProcessor runs at the browser's
+  // native context rate; we linearly resample to 16kHz to match Gemini Live input.
+  const int16ToB64 = (int16: Int16Array) => {
+    const bytes = new Uint8Array(int16.length * 2)
+    const dv = new DataView(bytes.buffer)
+    for (let i = 0; i < int16.length; i += 1) dv.setInt16(i * 2, int16[i], true) // little-endian
+    let bin = ''
+    for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i])
+    return btoa(bin)
+  }
+
+  const stopLiveMicCapture = () => {
+    if (liveMicProcRef.current) {
+      try { liveMicProcRef.current.disconnect() } catch {}
+      liveMicProcRef.current = null
+    }
+    if (liveMicCtxRef.current) {
+      void liveMicCtxRef.current.close().catch(() => {})
+      liveMicCtxRef.current = null
+    }
+    if (liveMicStreamRef.current) {
+      liveMicStreamRef.current.getTracks().forEach((tr) => tr.stop())
+      liveMicStreamRef.current = null
+    }
+  }
+
+  const startLiveMicCapture = async () => {
+    if (liveMicProcRef.current) return
+    if (!liveWs || liveWs.readyState !== WebSocket.OPEN) return
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      })
+      liveMicStreamRef.current = stream
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext
+      const ctx = new Ctx()
+      liveMicCtxRef.current = ctx
+      if (ctx.state === 'suspended') await ctx.resume()
+
+      const source = ctx.createMediaStreamSource(stream)
+      const proc = ctx.createScriptProcessor(4096, 1, 1)
+      liveMicProcRef.current = proc
+      const nativeRate = ctx.sampleRate
+      const ratio = nativeRate / 16000
+
+      proc.onaudioprocess = (e: AudioProcessingEvent) => {
+        if (liveWs?.readyState !== WebSocket.OPEN || isMutedRef.current) return
+        const input = e.inputBuffer.getChannelData(0)
+        const outLen = Math.max(0, Math.floor(input.length / ratio))
+        if (outLen === 0) return
+        const int16 = new Int16Array(outLen)
+        for (let i = 0; i < outLen; i += 1) {
+          const pos = i * ratio
+          const lo = Math.floor(pos)
+          const hi = Math.min(input.length - 1, lo + 1)
+          const frac = pos - lo
+          let s = input[lo] * (1 - frac) + input[hi] * frac
+          s = Math.max(-1, Math.min(1, s))
+          int16[i] = s < 0 ? s * 0x8000 : s * 0x7fff
+        }
+        liveWs.send(JSON.stringify({ type: 'audio', data: int16ToB64(int16) }))
+      }
+      source.connect(proc)
+      proc.connect(ctx.destination)
+    } catch (err) {
+      console.warn('[voice] live mic capture unavailable:', err)
+      setError('Microphone not available for live voice — type below instead.')
+      stopLiveMicCapture()
+    }
+  }
+
+  const connectLiveSession = useCallback(() => {
+    if (liveWs) return liveWs
+
+    const ws = new WebSocket('ws://localhost:3005')
+    setLiveWs(ws)
+
+    ws.onopen = () => {
+      console.log('[voice] Live WS connected')
+      setLiveActive(true)
+      // Begin streaming the real mic to the model. The bridge buffers audio
+      // until the Gemini handshake completes, so it is safe to start now.
+      void startLiveMicCapture()
+    }
+
+    ws.onmessage = (ev) => {
+      try {
+        const m = JSON.parse(ev.data.toString())
+        if (m.type === 'setup_complete') {
+          console.log('[voice] Live session ready')
+        } else if (m.type === 'audio') {
+          // Decode base64 16-bit PCM → AudioBuffer
+          // Google Gemini Live returns 24kHz 16-bit PCM audio
+          try {
+            const bytes = atob(m.data)
+            const samples = bytes.length / 2 | 0 // integer division
+            const pcm = new Float32Array(samples)
+
+            // Decode 16-bit PCM (little-endian, signed)
+            for (let i = 0; i < samples; i++) {
+              const byte0 = bytes.charCodeAt(i * 2) & 0xff
+              const byte1 = bytes.charCodeAt(i * 2 + 1) & 0xff
+              // Little-endian: low byte first, high byte second
+              let int16 = byte0 | (byte1 << 8)
+              // Sign-extend to 32-bit
+              int16 = int16 << 16 >> 16
+              pcm[i] = int16 / 32768
+            }
+
+            // Get or create AudioContext
+            const ctx = getOrCreateLiveAudioContext()
+            if (ctx.state === 'suspended') {
+              void ctx.resume()
+            }
+
+            // Create AudioBuffer at 24kHz (Gemini Live output rate)
+            // AudioContext will resample to its native rate during playback
+            const buf = ctx.createBuffer(1, samples, 24000)
+            buf.getChannelData(0).set(pcm)
+
+            const src = ctx.createBufferSource()
+            src.buffer = buf
+            src.connect(ctx.destination)
+            src.start()
+            console.log(`[voice] Played ${samples} audio samples`)
+          } catch (playErr) {
+            console.error('[voice] Audio playback error:', playErr)
+          }
+        } else if (m.type === 'transcript') {
+          // Live mode streams the model's reply as audio (handled in the 'audio'
+          // branch above). Transcripts are text-only companions: user transcript
+          // is the user's own speech, assistant transcript mirrors already-played
+          // audio. Just record them in the UI — never re-speak either one, or the
+          // user hears their own voice and doubled audio.
+          if (m.text && m.text.trim()) {
+            setTranscript((prev) => [...prev, { role: m.role === 'user' ? 'user' : 'assistant', text: m.text }])
+          }
+        } else if (m.type === 'error') {
+          setError(m.message)
+        }
+      } catch (e) {
+        console.error('[voice] Live WS message error:', e)
+      }
+    }
+
+    ws.onerror = (e) => {
+      console.error('[voice] Live WS error:', e)
+      setError('Live session error')
+      setLiveActive(false)
+    }
+
+    ws.onclose = () => {
+      setLiveWs(null)
+      setLiveActive(false)
+    }
+
+    return ws
+  }, [liveWs, speakBrowser, setLiveActive, setError, setTranscript, callSessionIdRef, startLiveMicCapture])
+
   const toggleLiveMode = () => {
     if (!liveMode) {
       setLiveMode(true)
-      setLiveActive(true)
-      // In live mode, we'll use the text fallback path initially
-      // Full WebSocket audio streaming is a stretch goal
-      void speakReply('Live mode enabled. I am listening — speak or type.', callSessionIdRef.current)
+      connectLiveSession()
     } else {
+      liveWs?.close()
+      setLiveWs(null)
       setLiveMode(false)
       setLiveActive(false)
-      void speakReply('Live mode disabled. Back to standard voice call.', callSessionIdRef.current)
+      // Stop mic capture and clear both audio contexts when turning off live mode
+      stopLiveMicCapture()
+      if (liveAudioCtxRef.current) {
+        void liveAudioCtxRef.current.close().catch(() => {})
+        liveAudioCtxRef.current = null
+      }
     }
   }
 
 
-  const stopAndTranscribe = () => {
-    stopRecording()
+  // Translate whatever the caller was saying when they muted.
+  //  - browser-SR mode (Chrome): the partial lives in interimTextRef; stop
+  //    Recognition discards it, so we hand it to the brain explicitly.
+  //  - media-recorder mode: stopRecording() fires MediaRecorder.onstop →
+  //    transcribeRecording(), which already sends the buffered audio to STT.
+  // Used by "mute = translate what I just said".
+  const flushPendingSpeech = () => {
+    if (sttMode !== 'browser') return
+    const pending = interimTextRef.current.trim()
+    interimTextRef.current = ''
+    setInterimText('')
+    if (pending && callStateRef.current === 'connected') {
+      void processUserSpeech(pending)
+    }
+  }
+
+  // Master mic on/off (meeting-mic style). Muting stops ALL voice input across
+  // both STT modes and, first, translates whatever the caller just said;
+  // unmuting resumes listening. This is the clean "stop it from listening"
+  // control the call needs.
+  const toggleMicMute = () => {
+    const nextMuted = !isMutedRef.current
+    isMutedRef.current = nextMuted
+    setIsMuted(nextMuted)
+
+    if (nextMuted) {
+      // Cut 24X's voice instantly and translate what was in progress.
+      stopActivePlayback()
+      isSpeakingRef.current = false
+      stopRecognition()
+      stopRecording()
+      flushPendingSpeech()
+      stopTracks()
+      shouldListenRef.current = false
+      setInterimText('')
+      phaseRef.current = 'listening'
+      setPhase('listening')
+    } else {
+      // Start listening NOW — even if a reply is still playing, stop it first.
+      stopActivePlayback()
+      isSpeakingRef.current = false
+      shouldListenRef.current = true
+      phaseRef.current = 'listening'
+      setPhase('listening')
+      setTimeout(() => {
+        if (
+          !isMutedRef.current &&
+          shouldListenRef.current &&
+          callStateRef.current === 'connected'
+        ) {
+          startRecognition()
+        }
+      }, 100)
+    }
   }
 
   const transcribeRecording = async () => {
     const sessionToken = callSessionIdRef.current
-    const mime = mediaRecRef.current?.mimeType || 'audio/webm'
+    const mime = recordMimeRef.current
     stopTracks()
     const blob = new Blob(audioChunksRef.current, { type: mime })
     audioChunksRef.current = []
@@ -924,12 +1280,21 @@ const startRecognition = () => {
 
     phaseRef.current = 'thinking'
     setPhase('thinking')
-    const b64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result).split(',')[1])
-      reader.onerror = reject
-      reader.readAsDataURL(blob)
-    }).catch(() => '')
+
+    // Prefer 16 kHz mono WAV so Azure STT can ingest it; if re-encoding is
+    // unavailable, post the native format with a clean MIME (strip any
+    // ";codecs=..." suffix so it matches the provider's format tables).
+    // Still handled by the Gemini/Azure fallback either way.
+    const wav = await encodeWav16kMono(blob)
+    const postMime = wav ? 'audio/wav' : mime.split(';')[0]
+    const b64 = wav
+      ? wav.base64
+      : await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result).split(',')[1])
+          reader.onerror = reject
+          reader.readAsDataURL(blob)
+        }).catch(() => '')
 
     if (!b64 || callSessionIdRef.current !== sessionToken) {
       phaseRef.current = 'listening'
@@ -941,7 +1306,7 @@ const startRecognition = () => {
       const res = await fetch('/api/voice/stt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audio: b64, mimeType: mime, lang }),
+        body: JSON.stringify({ audio: b64, mimeType: postMime, lang }),
       })
       const data = await res.json()
       const text = (data.text || '').trim()
@@ -973,6 +1338,9 @@ const startRecognition = () => {
     setError('')
     setCloudKeyMissing(false)
     setInterimText('')
+    // A fresh call always begins listening (unmuted).
+    isMutedRef.current = false
+    setIsMuted(false)
     setCallState('ringing')
     callStateRef.current = 'ringing'
     setPhase('listening')
@@ -984,6 +1352,10 @@ const startRecognition = () => {
     setSuggestedActions([])
     setProsodyCue('steady')
 
+    // Initialize AudioContext after user gesture (required by browser)
+    // This ensures ctx is ready when first audio message arrives
+    getOrCreateLiveAudioContext()
+
     setTimeout(() => {
       if (callSessionIdRef.current !== sessionToken) return
       setCallState('connected')
@@ -992,12 +1364,18 @@ const startRecognition = () => {
       timerRef.current = setInterval(() => setDuration((d) => d + 1), 1000)
 
       void speakReply(meta.greeting, sessionToken)
-    }, 900)
+    }, 200)
   }
 
   const endCall = () => {
     callSessionIdRef.current += 1
     cleanupCallMedia()
+    // Close the live AudioContext and release the live mic capture
+    stopLiveMicCapture()
+    if (liveAudioCtxRef.current) {
+      void liveAudioCtxRef.current.close().catch(() => {})
+      liveAudioCtxRef.current = null
+    }
     callStateRef.current = 'ended'
     setCallState('ended')
     setRecording(false)
@@ -1265,24 +1643,29 @@ const startRecognition = () => {
                 />
               )}
 
-              {/* Push-to-talk mic for browsers without Web SpeechRecognition */}
-              {!sttSupported && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => (recording ? stopAndTranscribe() : startRecording())}
-                    className={cn(
-                      'w-full py-2.5 rounded-full text-sm font-semibold transition-colors flex items-center justify-center gap-2',
-                      recording
-                        ? 'bg-risk-critical text-white animate-pulse'
-                        : 'bg-teal hover:bg-deep-teal text-teal-foreground'
-                    )}
-                  >
-                    {recording ? <MicOff size={16} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
-                    <span>{recording ? 'Stop & Send' : 'Tap to Speak'}</span>
-                  </button>
-                </div>
-              )}
+              {/* Mic master on/off (meeting-mic style).
+                  Unmuted (tap) = 24X listens; muted (tap off) = stops all voice input. */}
+              <div>
+                <button
+                  type="button"
+                  onClick={toggleMicMute}
+                  aria-pressed={!isMuted}
+                  aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+                  className={cn(
+                    'w-full py-3 rounded-full text-sm font-semibold transition-[background-color,box-shadow,transform] duration-150 ease-out flex items-center justify-center gap-2',
+                    isMuted
+                      ? 'bg-surface border border-border text-muted hover:bg-mist active:scale-[0.97]'
+                      : 'bg-teal text-teal-foreground shadow-sm hover:bg-deep-teal active:scale-[0.97]'
+                  )}
+                >
+                  {isMuted ? (
+                    <MicOff size={17} aria-hidden="true" />
+                  ) : (
+                    <Mic size={17} aria-hidden="true" />
+                  )}
+                  <span>{isMuted ? 'Muted — tap to listen' : 'Listening — tap to mute'}</span>
+                </button>
+              </div>
 
               {/* Text fallback */}
               <form

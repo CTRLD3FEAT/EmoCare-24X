@@ -4,7 +4,7 @@ import { lexicalTriage, maxRiskTier } from '@/lib/nlp/triage'
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GENERATIVE_AI_API_KEY || '')
 const PRIMARY_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
-const FALLBACK_MODELS = ['gemini-2.5-flash-lite', 'gemini-4-hydrogen']
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen']
 
 interface PromptParams {
   message: string
@@ -368,7 +368,7 @@ async function fallbackToGeminiSTT(
   mimeType: string,
   language: Language
 ): Promise<string> {
-  const sttModel = process.env.GEMINI_STT_MODEL || 'gemini-2.5-flash'
+  const sttModel = process.env.GEMINI_STT_MODEL || 'gemini-3.5-flash'
   const languageName =
     language === 'si' ? 'Sinhala (සිංහල)' : language === 'ta' ? 'Tamil (தமிழ்)' : 'English'
   const prompt =

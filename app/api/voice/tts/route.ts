@@ -136,6 +136,61 @@ const VOICE_CONFIG: Partial<Record<'en' | 'ta' | 'si', TtsVoice>> = {
   // Sinhala is not supported in Google Cloud TTS, so we use browser fallback
 }
 
+// ─── Microsoft Azure Speech TTS (free F0 tier) ──────────────────────────
+// Preferred provider when AZURE_SPEECH_KEY + AZURE_SPEECH_ENDPOINT are set.
+// Unlike Google Cloud TTS, Azure has neural voices for all three languages
+// including Sinhala (si-LK), which Google TTS cannot produce.
+// Voice names are overridable via env since Azure's catalog drifts.
+interface AzureVoice {
+  voice: string
+  language: string
+}
+const AZURE_VOICE_CONFIG: Record<'en' | 'ta' | 'si', AzureVoice> = {
+  en: { voice: process.env.AZURE_VOICE_EN || 'en-US-AriaNeural', language: 'en-US' },
+  ta: { voice: process.env.AZURE_VOICE_TA || 'ta-IN-PoorvaNeural', language: 'ta-IN' },
+  si: { voice: process.env.AZURE_VOICE_SI || 'si-LK-SirishaNeural', language: 'si-LK' },
+}
+
+// XML-escape text for SSML so synthesis never chokes on markup characters.
+function xmlEscape(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+async function synthesizeWithAzure(clean: string, lang: 'en' | 'ta' | 'si'): Promise<string | null> {
+  const key = process.env.AZURE_SPEECH_KEY
+  const endpoint = (process.env.AZURE_SPEECH_ENDPOINT || '').replace(/\/+$/, '')
+  if (!key || !endpoint) return null
+  const cfg = AZURE_VOICE_CONFIG[lang]
+  if (!cfg) return null
+
+  // Neural TTS via the current REST API (v3.0 was retired 2026-03-31).
+  // POST {endpoint}/cognitiveservices/v1 with SSML + output-format header.
+  const url = `${endpoint}/cognitiveservices/v1`
+  const ssml = `<speak version='1.0' xml:lang='${cfg.language}'><voice xml:lang='${cfg.language}' name='${cfg.voice}'>${xmlEscape(clean)}</voice></speak>`
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Ocp-Apim-Subscription-Key': key,
+      'Content-Type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3', // 24kHz matches existing playback
+      'User-Agent': '24x-crisis-voice',
+    },
+    body: ssml,
+  })
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 200)
+    throw new Error(`Azure TTS ${res.status}: ${body}`)
+  }
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (buf.length === 0) return null
+  return buf.toString('base64')
+}
+
 // ─── Advanced text preprocessing for natural TTS ────────────────────────
 // Strip markdown, URLs, and emoji so the voice never reads punctuation.
 // Also normalize quotes, dashes, and numbers for smoother synthesis.
@@ -217,6 +272,24 @@ export async function POST(request: NextRequest) {
 
     if (!clean) {
       return NextResponse.json({ error: 'No valid text after preprocessing' }, { status: 400 })
+    }
+
+    // Preferred provider: Microsoft Azure Speech (free F0). Activates only when
+    // both AZURE_SPEECH_KEY and AZURE_SPEECH_ENDPOINT are set. Supports Sinhala,
+    // which Google Cloud TTS cannot.
+    if (process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_ENDPOINT) {
+      const azureB64 = await synthesizeWithAzure(clean, lang)
+      if (azureB64) {
+        const phrases = splitIntoPhrases(clean)
+        return NextResponse.json({
+          audio: `data:audio/mpeg;base64,${azureB64}`,
+          durationMs: estimateDuration(clean),
+          phrases: phrases.slice(0, 5),
+          cleanText: clean,
+          ttsUsed: 'azure',
+        })
+      }
+      // azureB64 === null only when the lang has no Azure config; fall through to GCP/browser.
     }
 
     // Check if we have a GCP TTS key for this language
