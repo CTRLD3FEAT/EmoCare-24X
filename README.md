@@ -68,6 +68,6 @@ WhatsApp Business API → SMS/USSD fallback → IVR phone line, and more.
 Full phased plan in [ROADMAP.md](ROADMAP.md).
 
 ## Credits
-Built By Humans for the Sake of Humanity :heart: 
+Developed by humans, for humanity:heart: 
 <br>Powered by Google Gemini API.</br>
 
