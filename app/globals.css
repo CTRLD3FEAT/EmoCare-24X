@@ -28,49 +28,53 @@
 
   @media (prefers-color-scheme: dark) {
     :root:not(.light) {
-      --sand: 194 26% 10%;      /* #131D20 low-glare deep slate */
-      --sand-fg: 168 23% 92%;
-      --surface: 194 23% 14%;   /* #1B282C elevated calm surface */
-      --ink: 168 23% 92%;       /* #E5F0EE */
-      --ink-fg: 194 26% 10%;
-      --muted: 178 13% 66%;     /* #9CB1B0 */
-      --muted-fg: 178 13% 66%;
-      --teal: 176 44% 48%;      /* #44B0A9 */
-      --teal-fg: 194 26% 10%;
-      --deep-teal: 176 52% 66%; /* #7AD4CE */
-      --deep-teal-fg: 194 26% 10%;
-      --mist: 178 34% 18%;      /* #1E3D3B */
-      --mist-fg: 168 23% 92%;
-      --border: 189 21% 22%;    /* #2C4044 */
-      --border-fg: 168 23% 92%;
-      --risk-low: 158 35% 46%;
-      --risk-moderate: 40 70% 54%;
-      --risk-high: 13 72% 62%;
-      --risk-critical: 338 56% 58%;
+      /* 24X Design Spec dark palette - exact from PDF */
+      --sand: 194 14% 13%;         /* #141D21 page #141D21 */
+      --sand-fg: 168 20% 92%;      /* light foreground */
+      --surface: 194 17% 19%;      /* #1B272C panels - base #1B282C */
+      --ink: 172 12% 90%;          /* #E5F0EE light ink */
+      --ink-fg: 194 14% 10%;       /* dark for light mode */
+      --muted: 174 9% 58%;         /* #9CB1B0 muted text */
+      --muted-fg: 174 9% 58%;
+      --teal: 179 49% 45%;         /* #46B0A9 primary teal */
+      --teal-fg: 194 14% 10%;      /* dark teal text */
+      --deep-teal: 179 59% 73%;    /* #7BD5CB bright teal */
+      --deep-teal-fg: 194 14% 10%;
+      --mist: 174 25% 21%;         /* #2C4044 border panels */
+      --mist-fg: 168 20% 92%;
+      --border: 189 15% 24%;       /* #314145 - darker border */
+      --border-fg: 168 20% 92%;
+      /* Risk tiers from PDF palette */
+      --risk-low: 158 28% 52%;     /* calming green */
+      --risk-moderate: 40 70% 55%; /* amber */
+      --risk-high: 13 68% 65%;     /* coral */
+      --risk-critical: 338 60% 58%; /* magenta/critical */
     }
   }
 
   .dark {
     color-scheme: dark;
-    --sand: 194 26% 10%;
-    --sand-fg: 168 23% 92%;
-    --surface: 194 23% 14%;
-    --ink: 168 23% 92%;
-    --ink-fg: 194 26% 10%;
-    --muted: 178 13% 66%;
-    --muted-fg: 178 13% 66%;
-    --teal: 176 44% 48%;
-    --teal-fg: 194 26% 10%;
-    --deep-teal: 176 52% 66%;
-    --deep-teal-fg: 194 26% 10%;
-    --mist: 178 34% 18%;
-    --mist-fg: 168 23% 92%;
-    --border: 189 21% 22%;
-    --border-fg: 168 23% 92%;
-    --risk-low: 158 35% 46%;
-    --risk-moderate: 40 70% 54%;
-    --risk-high: 13 72% 62%;
-    --risk-critical: 338 56% 58%;
+    /* 24X Design Spec dark palette - exact from PDF */
+    --sand: 194 14% 13%;         /* #141D21 page #141D21 */
+    --sand-fg: 168 20% 92%;      /* light foreground */
+    --surface: 194 17% 19%;      /* #1B272C panels - base #1B282C */
+    --ink: 172 12% 90%;          /* #E5F0EE light ink */
+    --ink-fg: 194 14% 10%;       /* dark for light mode */
+    --muted: 174 9% 58%;         /* #9CB1B0 muted text */
+    --muted-fg: 174 9% 58%;
+    --teal: 179 49% 45%;         /* #46B0A9 primary teal */
+    --teal-fg: 194 14% 10%;      /* dark teal text */
+    --deep-teal: 179 59% 73%;    /* #7BD5CB bright teal */
+    --deep-teal-fg: 194 14% 10%;
+    --mist: 174 25% 21%;         /* #2C4044 border panels */
+    --mist-fg: 168 20% 92%;
+    --border: 189 15% 24%;       /* #314145 - darker border */
+    --border-fg: 168 20% 92%;
+    /* Risk tiers from PDF palette */
+    --risk-low: 158 28% 52%;     /* calming green */
+    --risk-moderate: 40 70% 55%; /* amber */
+    --risk-high: 13 68% 65%;     /* coral */
+    --risk-critical: 338 60% 58%; /* magenta/critical */
   }
 
   .light {

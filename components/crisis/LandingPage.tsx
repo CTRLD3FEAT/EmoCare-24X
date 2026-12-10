@@ -2,178 +2,173 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { Phone, MessageCircle, ShieldCheck, AlertCircle } from 'lucide-react'
+import Link from 'next/link'
+import {
+  AlertCircle,
+  MessageCircle,
+  Phone,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLanguage } from '@/components/crisis/LanguageProvider'
 import CrisisToolbar from '@/components/crisis/CrisisToolbar'
+import QuickExitButton from '@/components/crisis/QuickExitButton'
 import { Language } from '@/types'
 
 export default function LandingPage() {
   const router = useRouter()
   const { language, setLanguage, t } = useLanguage()
-  const [selectedChannel, setSelectedChannel] = useState<'chat' | 'voice' | 'safety' | null>(null)
+
+  // 24X is a temporary bridge — when phone lines are busy or unreachable,
+  // it offers immediate support until a human professional can connect.
+  const bridgeNote =
+    '24X is a temporary bridge when phone lines are busy or down; if you are in immediate danger, please call 1191 (Samaritans) or 1990 (Suwa Seriya) directly.'
 
   const channels = [
     {
       id: 'chat' as const,
       icon: MessageCircle,
-      label: t.channel_chat,
-      shortDesc: t.channel_chat_desc,
-      color: 'bg-teal text-teal-foreground',
-      href: '/chat',
+      label: t.red_home_card1_title,
+      shortDesc: t.red_home_card1_desc,
+      color: 'bg-teal/20 text-teal',
+      hoverColor: 'hover:bg-teal/30',
+      iconBg: 'bg-teal/10',
     },
     {
       id: 'voice' as const,
       icon: Phone,
-      label: t.channel_voice,
-      shortDesc: t.channel_voice_desc,
-      color: 'bg-mist text-deep-teal',
-      href: '/voice',
+      label: t.red_home_card2_title,
+      shortDesc: t.red_home_card2_desc,
+      color: 'bg-deep-teal/20 text-deep-teal',
+      hoverColor: 'hover:bg-deep-teal/30',
+      iconBg: 'bg-deep-teal/10',
     },
     {
       id: 'safety' as const,
       icon: ShieldCheck,
-      label: t.channel_safety,
-      shortDesc: t.channel_safety_desc,
-      color: 'bg-sand text-deep-teal border border-border',
-      href: '/safety',
+      label: t.red_home_card3_title,
+      shortDesc: t.red_home_card3_desc,
+      color: 'bg-amber/20 text-amber-400',
+      hoverColor: 'hover:bg-amber/30',
+      iconBg: 'bg-amber/10',
     },
   ]
 
-  // 24X is a temporary bridge — when phone lines are busy or unreachable,
-  // it offers immediate support until a human professional can connect.
-  const bridgeNote = '24X is a temporary bridge when phone lines are busy or down; if you are in immediate danger, please call 1191 (Samaritans) or 1990 (Suwa Seriya) directly.'
-
   const handleChannelSelect = (channel: 'chat' | 'voice' | 'safety') => {
-    setSelectedChannel(channel)
     router.push(`/${channel}`)
   }
 
   return (
     <div className="min-h-screen bg-sand text-ink flex flex-col">
-      <p className="text-xs text-muted text-center mt-2">{bridgeNote}</p>
-      {/* Top utility bar */}
-      <header className="w-full max-w-3xl mx-auto px-4 pt-4 flex items-center justify-end">
-        <CrisisToolbar showLanguageToggle={false} />
+      {/* Top pill bar: Language picker / theme / Quick exit */}
+      <header className="w-full max-w-3xl mx-auto px-4 pt-3 pb-2 flex items-center justify-between">
+        <div className="flex items-center gap-1.5">
+          <CrisisToolbar showLanguageToggle={true} compact className="" />
+        </div>
+        <QuickExitButton compact={false} />
       </header>
 
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-8">
-        {/* Brand & Calm Introduction */}
-        <motion.div
-          initial={{ opacity: 0, y: -14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45 }}
-          className="text-center mb-8 max-w-md"
-        >
-          <h1 className="text-4xl md:text-5xl font-bold text-deep-teal mb-2 [text-wrap:balance]">
+      <div className="flex-1 flex flex-col items-center justify-center px-4 py-6 md:py-10">
+        {/* Brand */}
+        <div className="text-center mb-8 max-w-md w-full">
+          <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-ink mb-3 [text-wrap:balance] tracking-tight">
             24<span className="text-teal">X</span>
           </h1>
-          <p className="text-base sm:text-lg text-ink font-medium">{t.hero_title}</p>
-          <p className="text-sm text-muted mt-1 leading-relaxed">{t.tagline}</p>
-        </motion.div>
+          <p className="text-lg font-semibold text-ink mb-2">{t.red_home_greeting}</p>
+          <p className="text-base text-ink/80 leading-relaxed max-w-lg mx-auto">
+            {t.red_home_sub}
+          </p>
+        </div>
 
-        {/* Language Selector */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.12 }}
-          className="mb-8 text-center"
+        {/* Channel cards — 3 across */}
+        <div
+          className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-md mb-8"
+          role="list"
+          aria-label={t.choose_channel}
         >
-          <p className="text-xs font-medium text-muted mb-2.5">{t.select_language}:</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {(
-              [
-                { code: 'en', label: 'English' },
-                { code: 'si', label: 'සිංහල' },
-                { code: 'ta', label: 'தமிழ்' },
-              ] as Array<{ code: Language; label: string }>
-            ).map(({ code, label }) => (
-              <button
-                key={code}
-                type="button"
-                onClick={() => setLanguage(code)}
-                aria-pressed={language === code}
+          {channels.map((channel) => {
+            const Icon = channel.icon
+            return (
+              <Link
+                key={channel.id}
+                href={`/${channel.id}`}
+                role="listitem"
+                onClick={() => handleChannelSelect(channel.id)}
                 className={cn(
-                  'px-5 py-2 rounded-full text-sm font-medium transition-colors',
-                  language === code
-                    ? 'bg-teal text-teal-foreground shadow-sm'
-                    : 'bg-surface border border-border hover:border-teal/50 text-ink'
+                  'flex flex-col items-center gap-3 p-5 sm:p-6 rounded-2xl border bg-surface text-left transition-[border-color,background-color] duration-150 ease-out',
+                  'hover:border-teal/40 hover:bg-surface/70 active:scale-[0.98]',
                 )}
               >
-                {label}
-              </button>
-            ))}
-          </div>
-        </motion.div>
+                <div className={cn('p-3 rounded-xl shrink-0', channel.iconBg)}>
+                  <Icon size={24} aria-hidden="true" className={channel.color.split(' ')[1] === 'text-teal' ? 'text-teal' : 'text-deep-teal'} />
+                </div>
+                <p className="font-semibold text-ink text-center truncate">
+                  {channel.label}
+                </p>
+                <p className="text-xs text-muted text-center leading-relaxed">
+                  {channel.shortDesc}
+                </p>
+              </Link>
+            )
+          })}
+        </div>
 
-        {/* Channel Selection */}
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="w-full max-w-md"
-        >
-          <h2 className="text-lg font-semibold text-center mb-4 text-ink [text-wrap:balance]">{t.choose_channel}</h2>
-          <div className="space-y-3">
-            {channels.map((channel) => {
-              const Icon = channel.icon
-              return (
-                <button
-                  key={channel.id}
-                  type="button"
-                  onClick={() => handleChannelSelect(channel.id)}
-                  className={cn(
-                    'w-full flex items-center gap-4 p-4 sm:p-5 rounded-2xl border-2 bg-surface text-left ' +
-                      'transition-[border-color,box-shadow,background-color,transform] duration-150 ease-out ' +
-                      'hover:shadow-sm active:scale-[0.97]',
-                    selectedChannel === channel.id
-                      ? 'border-teal bg-mist'
-                      : 'border-border hover:border-teal/50'
-                  )}
-                >
-                  <div className={cn('p-3 rounded-xl shrink-0', channel.color)}>
-                    <Icon size={22} aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-ink">{channel.label}</p>
-                    <p className="text-xs sm:text-sm text-muted mt-0.5">{channel.shortDesc}</p>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        </motion.div>
+        {/* Safety plan text link */}
+        <div className="w-full max-w-md mb-8 text-center">
+          <Link
+            href="/safety"
+            className="inline-flex items-center gap-1 rounded-full border border-teal/40 bg-teal/10 px-4 py-2 text-xs font-medium text-teal hover:bg-teal/20 transition-colors"
+          >
+            <ShieldCheck size={14} className="text-teal" aria-hidden="true" />
+            {t.red_home_safety_link}
+          </Link>
+        </div>
 
-        {/* Crisis Support Bar */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.3 }}
-          className="mt-8 w-full max-w-md rounded-2xl bg-surface border border-border p-4 text-center space-y-2.5"
+        {/* Human help panel */}
+        <div
+          className="w-full max-w-md rounded-2xl bg-surface border border-border p-4 text-center space-y-3"
         >
-          <p className="text-xs text-muted flex items-center justify-center gap-1.5 leading-relaxed">
-            <AlertCircle size={14} className="text-risk-critical shrink-0" aria-hidden="true" />
+          <div className="flex items-center justify-center gap-2 text-xs text-muted">
+            <AlertCircle size={12} className="text-risk-critical shrink-0" aria-hidden="true" />
             <span>{t.disclaimer}</span>
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <a
-              href="tel:1191"
-              className="inline-flex items-center gap-1.5 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-4 py-2.5 text-xs font-semibold transition-colors"
-            >
-              <Phone size={12} aria-hidden="true" />
-              <span>{t.call_samaritans}</span>
-            </a>
-            <a
-              href="tel:2477"
-              className="inline-flex items-center gap-1.5 rounded-full bg-mist hover:bg-teal hover:text-teal-foreground text-deep-teal px-4 py-2.5 text-xs font-semibold transition-colors"
-            >
-              <Phone size={12} aria-hidden="true" />
-              <span>{t.call_sama_sevana}</span>
-            </a>
           </div>
-        </motion.div>
+
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-center gap-2 p-2 rounded-xl bg-mist/50 border border-border/50">
+              <Phone size={12} className="text-teal shrink-0" aria-hidden="true" />
+              <span className="font-medium text-ink">1191 — Samaritans Sri Lanka</span>
+              <span className="text-muted">(24/7)</span>
+            </div>
+            <div className="flex items-center justify-center gap-2 p-2 rounded-xl bg-mist/50 border border-border/50">
+              <Phone size={12} className="text-deep-teal shrink-0" aria-hidden="true" />
+              <span className="font-medium text-ink">1990 — Suwa Seriya</span>
+              <span className="text-muted">(24/7 ambulance &amp; crisis)</span>
+            </div>
+            <div className="flex items-center justify-center gap-2 p-2 rounded-xl bg-mist/50 border border-border/50">
+              <Phone size={12} className="text-amber-400 shrink-0" aria-hidden="true" />
+              <span className="font-medium text-ink">011-2696666 — CCC Line</span>
+              <span className="text-muted">(8am–10pm daily)</span>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-border/50">
+            <p className="text-[11px] text-muted leading-relaxed">
+              {t.human_help_note || 'These are verified Sri Lankan crisis lines. 24X is an AI bridge — not a substitute for human care.'}
+            </p>
+          </div>
+        </div>
       </div>
+
+      {/* Brown bottom bar per PDF design */}
+      <footer
+        className="border-t border-border px-3 py-2.5 text-center fixed bottom-0 left-0 right-0 z-40"
+        style={{ backgroundColor: '#8D7B5C' }}
+      >
+        <p className="text-xs text-white flex flex-wrap items-center justify-center gap-2">
+          <span className="font-medium">{t.red_home_human_bar}</span>
+        </p>
+      </footer>
     </div>
   )
 }

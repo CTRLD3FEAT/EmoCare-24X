@@ -167,6 +167,8 @@ export default function VoiceCallPage() {
   const [liveMode, setLiveMode] = useState(false)
   const [liveActive, setLiveActive] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
+  // "Show the words" — reveal the live transcript beneath the listening orb
+  const [showWords, setShowWords] = useState(false)
 
   // Runtime refs to avoid stale closures across async speech/audio callbacks
   const recRef = useRef<any>(null)
@@ -458,134 +460,134 @@ export default function VoiceCallPage() {
 
   const sttErrorTimestampRef = useRef<number>(0)
 
-const startRecognition = () => {
-  if (
-    isMutedRef.current ||
-    startingRecRef.current ||
-    recRef.current ||
-    !shouldListenRef.current ||
-    isSpeakingRef.current ||
-    callStateRef.current !== 'connected' ||
-    phaseRef.current !== 'listening'
-  ) {
-    return
-  }
-
-  const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-
-  // If we have browser SR, start it but plan for MediaRecorder fallback
-  if (sttMode === 'browser' && SR) {
-    startingRecRef.current = true
-    const rec = new SR()
-    rec.lang = meta.recLang
-    rec.continuous = false
-    rec.interimResults = true
-    rec.maxAlternatives = 1
-    listenStartedAtRef.current = Date.now()
-    speechStartedAtRef.current = 0
-
-    rec.onspeechstart = () => {
-      if (!speechStartedAtRef.current) {
-        speechStartedAtRef.current = Date.now()
-      }
+  const startRecognition = () => {
+    if (
+      isMutedRef.current ||
+      startingRecRef.current ||
+      recRef.current ||
+      !shouldListenRef.current ||
+      isSpeakingRef.current ||
+      callStateRef.current !== 'connected' ||
+      phaseRef.current !== 'listening'
+    ) {
+      return
     }
 
-    rec.onresult = (e: any) => {
-      let interim = ''
-      let finalTranscript = ''
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
 
-      for (let i = e.resultIndex; i < e.results.length; i += 1) {
-        const chunk = e.results[i]?.[0]?.transcript || ''
-        if (e.results[i].isFinal) {
-          finalTranscript += `${chunk} `
-        } else {
-          interim += chunk
+    // If we have browser SR, start it but plan for MediaRecorder fallback
+    if (sttMode === 'browser' && SR) {
+      startingRecRef.current = true
+      const rec = new SR()
+      rec.lang = meta.recLang
+      rec.continuous = false
+      rec.interimResults = true
+      rec.maxAlternatives = 1
+      listenStartedAtRef.current = Date.now()
+      speechStartedAtRef.current = 0
+
+      rec.onspeechstart = () => {
+        if (!speechStartedAtRef.current) {
+          speechStartedAtRef.current = Date.now()
         }
       }
 
-      if (interim.trim()) {
-        interimTextRef.current = interim.trim()
-        setInterimText(interim.trim())
+      rec.onresult = (e: any) => {
+        let interim = ''
+        let finalTranscript = ''
+
+        for (let i = e.resultIndex; i < e.results.length; i += 1) {
+          const chunk = e.results[i]?.[0]?.transcript || ''
+          if (e.results[i].isFinal) {
+            finalTranscript += `${chunk} `
+          } else {
+            interim += chunk
+          }
+        }
+
+        if (interim.trim()) {
+          interimTextRef.current = interim.trim()
+          setInterimText(interim.trim())
+        }
+
+        const cleanFinal = finalTranscript.trim()
+        if (cleanFinal) {
+          interimTextRef.current = ''
+          setInterimText('')
+          const cue = computeClientProsodyCue(
+            cleanFinal,
+            listenStartedAtRef.current,
+            speechStartedAtRef.current,
+            Date.now()
+          )
+          void processUserSpeech(cleanFinal, cue)
+        }
       }
 
-      const cleanFinal = finalTranscript.trim()
-      if (cleanFinal) {
-        interimTextRef.current = ''
+      rec.onerror = (e: any) => {
+        const code = e?.error
+        sttErrorTimestampRef.current = Date.now()
         setInterimText('')
-        const cue = computeClientProsodyCue(
-          cleanFinal,
-          listenStartedAtRef.current,
-          speechStartedAtRef.current,
-          Date.now()
-        )
-        void processUserSpeech(cleanFinal, cue)
-      }
-    }
 
-    rec.onerror = (e: any) => {
-      const code = e?.error
-      sttErrorTimestampRef.current = Date.now()
-      setInterimText('')
-
-      if (code === 'not-allowed' || code === 'service-not-allowed') {
-        setError(
-          'Microphone permission is blocked. Please allow mic access in your browser or type your message below.'
-        )
-        shouldListenRef.current = false
-        setSttMode('text')
-      } else if (code === 'audio-capture') {
-        setError('No microphone detected. You can type your message below anytime.')
-        setSttMode('text')
-      } else if (code === 'network') {
-        // After 1 network error, switch from browser SR to MediaRecorder
-        const timeSinceLast = sttErrorTimestampRef.current - (sttErrorTimestampRef.current > 0 ? sttErrorTimestampRef.current : 0)
-        if (!sttErrorTimestampRef.current || Date.now() - sttErrorTimestampRef.current > 2000) {
-          setError('Connection hiccup — switching to recording mode, or type below.')
-          setSttMode('media-recorder')
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          setError(
+            'Microphone permission is blocked. Please allow mic access in your browser or type your message below.'
+          )
+          shouldListenRef.current = false
+          setSttMode('text')
+        } else if (code === 'audio-capture') {
+          setError('No microphone detected. You can type your message below anytime.')
+          setSttMode('text')
+        } else if (code === 'network') {
+          // After 1 network error, switch from browser SR to MediaRecorder
+          const timeSinceLast = sttErrorTimestampRef.current - (sttErrorTimestampRef.current > 0 ? sttErrorTimestampRef.current : 0)
+          if (!sttErrorTimestampRef.current || Date.now() - sttErrorTimestampRef.current > 2000) {
+            setError('Connection hiccup — switching to recording mode, or type below.')
+            setSttMode('media-recorder')
+          }
+        } else {
+          setError('Speech recognition error — try typing below.')
+          setSttMode('text')
         }
-      } else {
-        setError('Speech recognition error — try typing below.')
-        setSttMode('text')
+        setInterimText('')
       }
-      setInterimText('')
-    }
 
-    rec.onend = () => {
-      recRef.current = null
-      startingRecRef.current = false
-      setInterimText('')
-      if (
-        shouldListenRef.current &&
-        !isSpeakingRef.current &&
-        callStateRef.current === 'connected' &&
-        phaseRef.current === 'listening' &&
-        sttMode === 'browser'
-      ) {
-        // Only auto-restart in browser mode; switch to recording if we already switched
-        setTimeout(() => {
-          if (sttMode === 'browser') startRecognition()
-        }, 60)
+      rec.onend = () => {
+        recRef.current = null
+        startingRecRef.current = false
+        setInterimText('')
+        if (
+          shouldListenRef.current &&
+          !isSpeakingRef.current &&
+          callStateRef.current === 'connected' &&
+          phaseRef.current === 'listening' &&
+          sttMode === 'browser'
+        ) {
+          // Only auto-restart in browser mode; switch to recording if we already switched
+          setTimeout(() => {
+            if (sttMode === 'browser') startRecognition()
+          }, 60)
+        }
       }
-    }
 
-    try {
-      rec.start()
-      recRef.current = rec
-    } catch {
-      recRef.current = null
-      setSttMode('media-recorder')
-    } finally {
-      startingRecRef.current = false
-    }
-  } else if (sttMode === 'media-recorder') {
-    // MediaRecorder is already active; just ensure it's listening
-    if (!mediaRecRef.current) {
-      startRecording()
+      try {
+        rec.start()
+        recRef.current = rec
+      } catch {
+        recRef.current = null
+        setSttMode('media-recorder')
+      } finally {
+        startingRecRef.current = false
+      }
+    } else if (sttMode === 'media-recorder') {
+      // MediaRecorder is already active; just ensure it's listening
+      if (!mediaRecRef.current) {
+        startRecording()
+      }
     }
   }
-}
 
-// ─── Push-to-talk recording fallback (Firefox / Safari) ──────
+  // ─── Push-to-talk recording fallback (Firefox / Safari) ──────
   const startRecording = async () => {
     if (isMutedRef.current || isSpeakingRef.current || isRecordingRef.current) return
     if (typeof navigator.mediaDevices === 'undefined' || !navigator.mediaDevices.getUserMedia) {
@@ -603,6 +605,7 @@ const startRecognition = () => {
       //     not the webm/opus it emits by default, which neither provider takes)
       //   - audio/mp4                → Safari
       //   - audio/webm;codecs=opus   → Chrome fallback
+      //   - audio/webm               → Chrome fallback
       // isTypeSupported() is false for each on browsers that can't emit it, so
       // the list degrades cleanly per-browser.
       const mime =
@@ -779,8 +782,8 @@ const startRecognition = () => {
 };
 
   const getWarmVoice = (synth: SpeechSynthesis, langCode: string): SpeechSynthesisVoice | null => {
-    const voices = synth.getVoices();
-    if (!voices.length) return null;
+    const voices = synth.getVoices()
+    if (!voices.length) return null
     const warmNames = [
       "Samantha (Enhanced)",
       "Samantha",
@@ -790,16 +793,16 @@ const startRecognition = () => {
       "Microsoft Aria Online (Natural) - English (United States)",
       "Microsoft Aria",
       "Alex",
-    ];
-    const prefix = langCode.split("-")[0].toLowerCase();
-    const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix));
-    const pool = langVoices.length > 0 ? langVoices : voices;
+    ]
+    const prefix = langCode.split("-")[0].toLowerCase()
+    const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(prefix))
+    const pool = langVoices.length > 0 ? langVoices : voices
     for (const name of warmNames) {
-      const match = pool.find((v) => v.name.toLowerCase().includes(name.toLowerCase()));
-      if (match) return match;
+      const match = pool.find((v) => v.name.toLowerCase().includes(name.toLowerCase()))
+      if (match) return match
     }
-    return langVoices[0] || voices.find((v) => v.default) || voices[0] || null;
-  };
+    return langVoices[0] || voices.find((v) => v.default) || voices[0] || null
+  }
 
   const speakBrowser = async (text: string, sessionToken: number): Promise<void> => {
     stopActivePlayback()
@@ -1484,7 +1487,7 @@ const startRecognition = () => {
                 className="btn-primary w-full py-3.5 text-base flex items-center justify-center gap-2"
               >
                 <Phone size={18} aria-hidden="true" />
-                <span>Start Voice Support</span>
+                <span>{t.call_start}</span>
               </button>
 
               <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted">

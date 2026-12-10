@@ -2,24 +2,20 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { cn } from '@/lib/utils'
 import {
   ArrowLeft,
   CheckCircle2,
   Download,
   Heart,
-  MapPin,
-  MessageCircle,
   Phone,
   Plus,
   Printer,
-  ShieldCheck,
   Trash2,
   UserPlus,
-  Wind,
 } from 'lucide-react'
 import { useLanguage } from '@/components/crisis/LanguageProvider'
 import CrisisToolbar from '@/components/crisis/CrisisToolbar'
-import CallReassuranceAccordion from '@/components/crisis/CallReassuranceAccordion'
 import { getLocalizedSafetyResources } from '@/data/resources'
 import { formatPhoneNumber } from '@/lib/utils'
 import { Language } from '@/types'
@@ -95,6 +91,19 @@ export default function SafetyPlanView() {
   const [contactConsent, setContactConsent] = useState(true)
   const [contactError, setContactError] = useState('')
 
+  // Step flow state (PDF screenshot)
+  const [stepIndex, setStepIndex] = useState(0)
+  const TOTAL_STEPS = 6
+  const copingChips = [
+    t.red_safety_chip_1,
+    t.red_safety_chip_2,
+    t.red_safety_chip_3,
+    t.red_safety_chip_4,
+    t.red_safety_chip_5,
+    t.red_safety_chip_6,
+  ]
+  const [selectedChip, setSelectedChip] = useState<string | null>(null)
+
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY)
@@ -128,6 +137,9 @@ export default function SafetyPlanView() {
 
   const localizedResources = getLocalizedSafetyResources(language)
   const starters = STARTER_SUGGESTIONS[language] || STARTER_SUGGESTIONS.en
+
+  const goNextStep = () => setStepIndex((s) => Math.min(s + 1, TOTAL_STEPS - 1))
+  const goPrevStep = () => setStepIndex((s) => Math.max(s - 1, 0))
 
   const addListItem = (
     field: 'warningSigns' | 'copingStrategies' | 'socialPlaces' | 'reasonsToLive',
@@ -179,7 +191,6 @@ export default function SafetyPlanView() {
       consentGiven: contactConsent,
     }
 
-    // Also notify backend /api/contacts with validated fields (best-effort)
     try {
       const res = await fetch('/api/contacts', {
         method: 'POST',
@@ -263,395 +274,420 @@ export default function SafetyPlanView() {
     URL.revokeObjectURL(url)
   }
 
+  const navButtons = (
+    <div className="flex items-center justify-between gap-3 pt-2 border-t border-border">
+      <button
+        type="button"
+        onClick={goPrevStep}
+        disabled={stepIndex === 0}
+        className="text-xs font-medium text-muted disabled:text-muted/40"
+      >
+        {t.red_safety_skip}
+      </button>
+      <button
+        type="button"
+        onClick={goNextStep}
+        className="rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-5 py-2 text-xs font-semibold transition-colors shadow-sm"
+      >
+        {t.red_safety_next}
+      </button>
+    </div>
+  )
+
   return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-12">
-      {/* Top Navigation & Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+    <div className="max-w-3xl mx-auto space-y-4 pb-24">
+      {/* Top pill bar: Back / 24X badge / Quick exit */}
+      <header className="px-4 py-3 bg-surface border-b border-border flex items-center justify-between gap-2 sticky top-0 z-20">
+        <div className="flex items-center gap-2.5">
           <Link
             href="/"
             aria-label={t.back_home}
-            className="inline-flex items-center gap-1.5 rounded-full bg-surface border border-border px-3 py-1.5 text-xs font-medium text-ink hover:bg-mist transition-colors"
+            className="inline-flex items-center justify-center rounded-full p-1.5 text-ink hover:bg-mist/20 transition-colors"
           >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>{t.back_home}</span>
+            <ArrowLeft size={18} aria-hidden="true" />
           </Link>
-          <Link
-            href="/chat"
-            className="inline-flex items-center gap-1.5 rounded-full bg-mist px-3 py-1.5 text-xs font-medium text-deep-teal hover:bg-teal hover:text-teal-foreground transition-colors"
-          >
-            <MessageCircle size={14} aria-hidden="true" />
-            <span>{t.channel_chat}</span>
-          </Link>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full border border-teal/50 bg-mist/30 text-teal text-xs font-semibold underline decoration-teal">
+              24X
+            </span>
+          </div>
         </div>
-
         <CrisisToolbar
           compact
+          showLanguageToggle={false}
           externalCalmOpen={calmOpen}
           onExternalCalmOpenChange={setCalmOpen}
         />
-      </div>
-
-      {/* Header Card */}
-      <header className="card space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-teal font-semibold text-xs uppercase tracking-wide">
-              <ShieldCheck size={16} aria-hidden="true" />
-              <span>Stanley-Brown Safety Plan</span>
-            </div>
-            <h1 className="text-2xl font-bold text-ink">{t.safety_plan_title}</h1>
-            <p className="text-sm text-muted leading-relaxed">{t.safety_plan_subtitle}</p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleDownloadSummary}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-sand hover:bg-mist px-3.5 py-2 text-xs font-semibold text-ink transition-colors"
-            >
-              <Download size={14} aria-hidden="true" />
-              <span>{t.download_plan}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-sand hover:bg-mist px-3.5 py-2 text-xs font-semibold text-ink transition-colors print:hidden"
-            >
-              <Printer size={14} aria-hidden="true" />
-              <span>{t.print_plan}</span>
-            </button>
-          </div>
-        </div>
-
-        {hydrated && (
-          <p className="inline-flex items-center gap-1.5 text-xs text-deep-teal bg-mist/70 px-3 py-1 rounded-full">
-            <CheckCircle2 size={13} aria-hidden="true" />
-            <span>{t.saved_locally}</span>
-          </p>
-        )}
       </header>
 
-      {/* 24X bridge notice */}
-      <p className="text-xs text-mist/80 mt-1.5 text-center">
-        24X is a temporary bridge when phone lines are busy or down; if you are in immediate danger, call 1191 (Samaritans) or 1990 (Suwa Seriya) right away.
-      </p>
-
-      {/* Step 1: Warning Signs */}
-      <PlanListSection
-        title={t.warning_signs}
-        hint={t.warning_signs_hint}
-        items={plan.warningSigns}
-        suggestions={starters.warning}
-        inputValue={warningInput}
-        onInputChange={setWarningInput}
-        onAdd={(val) => addListItem('warningSigns', val, () => setWarningInput(''))}
-        onRemove={(idx) => removeListItem('warningSigns', idx)}
-        addLabel={t.add_item}
-        inputId="warning-signs-input"
-      />
-
-      {/* Step 2: Internal Coping Strategies + Calm Now shortcut */}
-      <section className="card space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-ink">{t.coping_strategies}</h2>
-            <p className="text-xs text-muted mt-0.5">{t.coping_strategies_hint}</p>
-          </div>
+      {/* Progress dots */}
+      <div className="px-4 flex items-center justify-center gap-2 mb-3">
+        {[...Array(TOTAL_STEPS)].map((_, i) => (
           <button
+            key={i}
             type="button"
-            onClick={() => setCalmOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-mist hover:bg-teal hover:text-teal-foreground text-deep-teal px-3 py-1.5 text-xs font-semibold transition-colors"
-          >
-            <Wind size={14} aria-hidden="true" />
-            <span>{t.calm_now}</span>
-          </button>
-        </div>
+            disabled
+            className={cn(
+              'w-2.5 h-2.5 rounded-full transition-colors',
+              i === stepIndex
+                ? 'bg-teal'
+                : i < stepIndex
+                  ? 'bg-deep-teal/50'
+                  : 'bg-mist/50'
+            )}
+          />
+        ))}
+        <span className="ml-3 text-[10px] text-muted font-medium">
+          {stepIndex + 1} of {TOTAL_STEPS}
+        </span>
+      </div>
 
-        <PlanListBody
-          items={plan.copingStrategies}
-          suggestions={starters.coping}
-          inputValue={copingInput}
-          onInputChange={setCopingInput}
-          onAdd={(val) => addListItem('copingStrategies', val, () => setCopingInput(''))}
-          onRemove={(idx) => removeListItem('copingStrategies', idx)}
-          addLabel={t.add_item}
-          inputId="coping-input"
-          label={t.coping_strategies}
-        />
-      </section>
-
-      {/* Step 3: People & Places */}
-      <PlanListSection
-        title={t.social_contacts}
-        hint={t.social_contacts_hint}
-        items={plan.socialPlaces}
-        suggestions={starters.places}
-        inputValue={placeInput}
-        onInputChange={setPlaceInput}
-        onAdd={(val) => addListItem('socialPlaces', val, () => setPlaceInput(''))}
-        onRemove={(idx) => removeListItem('socialPlaces', idx)}
-        addLabel={t.add_item}
-        inputId="social-places-input"
-      />
-
-      {/* Step 4: Trusted Contacts */}
-      <section className="card space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-ink">{t.trusted_people_step}</h2>
-            <p className="text-xs text-muted mt-0.5">{t.trusted_people_hint}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowContactForm((s) => !s)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-3.5 py-1.5 text-xs font-semibold transition-colors"
-          >
-            <UserPlus size={14} aria-hidden="true" />
-            <span>{t.add_contact}</span>
-          </button>
-        </div>
-
-        {showContactForm && (
-          <form onSubmit={handleAddContact} className="rounded-xl bg-sand border border-border p-4 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label htmlFor="contact-name" className="block text-xs font-medium text-ink mb-1">
-                  {t.contact_name}
-                </label>
-                <input
-                  id="contact-name"
-                  type="text"
-                  required
-                  value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink"
-                />
-              </div>
-              <div>
-                <label htmlFor="contact-rel" className="block text-xs font-medium text-ink mb-1">
-                  {t.relationship}
-                </label>
-                <input
-                  id="contact-rel"
-                  type="text"
-                  required
-                  value={contactRelation}
-                  onChange={(e) => setContactRelation(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink"
-                />
-              </div>
-              <div>
-                <label htmlFor="contact-phone" className="block text-xs font-medium text-ink mb-1">
-                  {t.phone_number}
-                </label>
-                <input
-                  id="contact-phone"
-                  type="tel"
-                  required
-                  value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
-                  placeholder="077 123 4567"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink"
-                />
-              </div>
+      {/* Step content */}
+      <main className="px-4 space-y-4 min-h-[60vh]">
+        {/* Step 0 — Coping chips (PDF screenshot) */}
+        {stepIndex === 0 && (
+          <section className="card space-y-4">
+            <div className="space-y-2">
+              <h1 className="text-xl font-bold text-ink leading-tight">{t.red_safety_step_headline}</h1>
+              <p className="text-sm text-muted leading-relaxed">{t.red_safety_step_sub}</p>
             </div>
 
-            <label className="flex items-start gap-2 text-xs text-muted cursor-pointer">
-              <input
-                type="checkbox"
-                checked={contactConsent}
-                onChange={(e) => setContactConsent(e.target.checked)}
-                className="mt-0.5 accent-teal"
-              />
-              <span>{t.consent_prompt}</span>
-            </label>
-
-            {contactError && <p className="text-xs text-risk-critical">{contactError}</p>}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
+              {copingChips.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => {
+                    setSelectedChip(selectedChip === chip ? null : chip)
+                    if (selectedChip !== chip) {
+                      addListItem('copingStrategies', chip)
+                    }
+                  }}
+                  className={cn(
+                    'rounded-xl border px-4 py-3 text-sm font-medium text-ink leading-none transition-colors',
+                    selectedChip === chip
+                      ? 'bg-teal text-teal-foreground border-teal shadow-sm'
+                      : 'bg-surface border-border hover:border-teal/40'
+                  )}
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
 
             <div className="flex items-center gap-2">
               <button
-                type="submit"
-                className="rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-4 py-2 text-xs font-semibold transition-colors"
-              >
-                {t.save_contact}
-              </button>
-              <button
                 type="button"
-                onClick={() => setShowContactForm(false)}
-                className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-mist transition-colors"
+                onClick={() => setShowContactForm((s) => !s)}
+                className="flex-1 rounded-xl border border-border bg-sand px-4 py-3 text-sm font-medium text-ink transition-colors"
               >
-                {t.cancel}
+                {t.red_safety_add_own}
               </button>
             </div>
-          </form>
-        )}
 
-        {plan.trustedContacts.length > 0 && (
-          <ul className="space-y-2">
-            {plan.trustedContacts.map((c) => (
-              <li
-                key={c.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-sand/70 px-3.5 py-2.5"
+            {showContactForm && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const val = copingInput.trim()
+                  if (val) {
+                    addListItem('copingStrategies', val, () => setCopingInput(''))
+                    setShowContactForm(false)
+                    setSelectedChip(null)
+                  }
+                }}
+                className="rounded-xl bg-sand border border-border p-4 space-y-2 mt-3"
               >
-                <div>
-                  <p className="text-sm font-semibold text-ink">{c.name}</p>
-                  <p className="text-xs text-muted">
-                    {c.relationship} · {formatPhoneNumber(c.phone)}
-                  </p>
-                </div>
+                <input
+                  type="text"
+                  value={copingInput}
+                  onChange={(e) => setCopingInput(e.target.value)}
+                  placeholder="e.g. Slow breathing"
+                  className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink"
+                />
                 <div className="flex items-center gap-2">
-                  <a
-                    href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}
-                    className="inline-flex items-center gap-1 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-3 py-1.5 text-xs font-semibold transition-colors"
+                  <button
+                    type="submit"
+                    className="rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-4 py-2 text-xs font-semibold transition-colors"
                   >
-                    <Phone size={12} aria-hidden="true" />
-                    <span>Call</span>
-                  </a>
+                    Add
+                  </button>
                   <button
                     type="button"
-                    onClick={() => handleRemoveContact(c.id)}
-                    aria-label={`Remove ${c.name}`}
-                    className="rounded-full p-1.5 text-muted hover:text-risk-critical transition-colors"
+                    onClick={() => setShowContactForm(false)}
+                    className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-mist transition-colors"
                   >
-                    <Trash2 size={14} aria-hidden="true" />
+                    Cancel
                   </button>
                 </div>
-              </li>
-            ))}
-          </ul>
+              </form>
+            )}
+
+            {navButtons}
+          </section>
         )}
-      </section>
 
-      {/* Step 5: Sri Lankan 24/7 Helplines, Emergency Numbers & Hospitals */}
-      <section className="card space-y-4">
-        <div>
-          <h2 className="text-base font-bold text-ink">{t.professional_help}</h2>
-          <p className="text-xs text-muted mt-0.5">{t.crisis_escalation}</p>
-        </div>
-
-        <CallReassuranceAccordion />
-
-        {/* Crisis Hotlines */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {localizedResources.hotlines.map((hotline) => (
-            <div
-              key={hotline.id}
-              className="rounded-xl border border-teal/40 bg-mist/60 p-3.5 flex flex-col justify-between gap-2.5"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-ink">{hotline.name}</h3>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface text-deep-teal border border-border">
-                    {hotline.availability}
-                  </span>
-                </div>
-                <p className="text-xs text-muted mt-1 leading-relaxed">{hotline.description}</p>
-              </div>
-              <a
-                href={`tel:${hotline.number}`}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-4 py-2 text-xs font-semibold transition-colors"
-              >
-                <Phone size={13} aria-hidden="true" />
-                <span>{hotline.number}</span>
-              </a>
-            </div>
-          ))}
-        </div>
-
-        {/* National Emergency Numbers */}
-        <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted mb-2">
-            {t.emergency_numbers}
-          </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {localizedResources.emergencyServices.map((svc) => (
-              <a
-                key={svc.id}
-                href={`tel:${svc.number}`}
-                className="rounded-xl border border-border bg-sand hover:border-teal p-2.5 text-center transition-colors"
-              >
-                <p className="text-base font-bold text-deep-teal">{svc.number}</p>
-                <p className="text-[11px] font-medium text-ink mt-0.5">{svc.name}</p>
-              </a>
-            ))}
-          </div>
-        </div>
-
-        {/* Regional Psychiatric & Emergency Hospitals */}
-        <div className="space-y-2 pt-1">
-          {localizedResources.hospitals.map((hospital) => (
-            <div
-              key={hospital.id}
-              className="rounded-xl border border-border bg-sand/60 p-3 flex flex-wrap items-start justify-between gap-2"
-            >
-              <div className="space-y-0.5">
-                <p className="text-sm font-semibold text-ink">{hospital.name}</p>
-                <p className="text-xs text-muted flex items-center gap-1">
-                  <MapPin size={12} aria-hidden="true" />
-                  <span>{hospital.address}</span>
-                </p>
-                <p className="text-xs text-muted">{hospital.notes}</p>
-              </div>
-              {hospital.phone && (
-                <a
-                  href={`tel:${hospital.phone.replace(/[^\d+]/g, '')}`}
-                  className="inline-flex items-center gap-1 rounded-full bg-surface border border-border hover:border-teal px-3 py-1.5 text-xs font-medium text-ink transition-colors"
-                >
-                  <Phone size={12} aria-hidden="true" />
-                  <span>{hospital.phone}</span>
-                </a>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Step 6: Making Environment Safe & Reasons to Live */}
-      <section className="card space-y-4">
-        <h2 className="text-base font-bold text-ink">{t.safe_environment_step}</h2>
-
-        <div>
-          <label
-            htmlFor="safe-environment-input"
-            className="block text-xs font-medium text-muted mb-1.5"
-          >
-            {t.safe_environment_label}
-          </label>
-          <textarea
-            id="safe-environment-input"
-            rows={2}
-            value={plan.safeEnvironment}
-            onChange={(e) =>
-              setPlan((prev) => ({
-                ...prev,
-                safeEnvironment: e.target.value,
-                updatedAt: new Date().toISOString(),
-              }))
-            }
-            placeholder="e.g., Ask someone I trust to hold onto anything I could use to hurt myself, stay in a shared room..."
-            className="w-full rounded-xl border border-border bg-sand px-3.5 py-2.5 text-sm text-ink placeholder:text-muted"
-          />
-        </div>
-
-        <div className="pt-2 border-t border-border space-y-2.5">
-          <div className="flex items-center gap-1.5">
-            <Heart size={15} className="text-risk-critical" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-ink">{t.reasons_to_live}</h3>
-          </div>
-          <PlanListBody
-            items={plan.reasonsToLive}
-            suggestions={[]}
-            inputValue={reasonInput}
-            onInputChange={setReasonInput}
-            onAdd={(val) => addListItem('reasonsToLive', val, () => setReasonInput(''))}
-            onRemove={(idx) => removeListItem('reasonsToLive', idx)}
+        {/* Step 1 — Warning signs */}
+        {stepIndex === 1 && (
+          <PlanListSection
+            title={t.warning_signs}
+            hint={t.warning_signs_hint}
+            items={plan.warningSigns}
+            suggestions={starters.warning}
+            inputValue={warningInput}
+            onInputChange={setWarningInput}
+            onAdd={(val) => addListItem('warningSigns', val, () => setWarningInput(''))}
+            onRemove={(idx) => removeListItem('warningSigns', idx)}
             addLabel={t.add_item}
-            inputId="reasons-input"
-            label={t.reasons_to_live}
+            inputId="warning-signs-input"
+            navButtons={navButtons}
           />
+        )}
+
+        {/* Step 2 — Social places */}
+        {stepIndex === 2 && (
+          <PlanListSection
+            title={t.social_contacts}
+            hint={t.social_contacts_hint}
+            items={plan.socialPlaces}
+            suggestions={starters.places}
+            inputValue={placeInput}
+            onInputChange={setPlaceInput}
+            onAdd={(val) => addListItem('socialPlaces', val, () => setPlaceInput(''))}
+            onRemove={(idx) => removeListItem('socialPlaces', idx)}
+            addLabel={t.add_item}
+            inputId="social-places-input"
+            navButtons={navButtons}
+          />
+        )}
+
+        {/* Step 3 — Trusted contacts */}
+        {stepIndex === 3 && (
+          <section className="card space-y-4">
+            <div className="space-y-2">
+              <h2 className="text-lg font-bold text-ink">{t.trusted_people_step}</h2>
+              <p className="text-sm text-muted">{t.trusted_people_hint}</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowContactForm((s) => !s)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-3.5 py-1.5 text-xs font-semibold transition-colors"
+            >
+              <UserPlus size={14} aria-hidden="true" />
+              <span>{t.add_contact}</span>
+            </button>
+
+            {showContactForm && (
+              <form onSubmit={handleAddContact} className="rounded-xl bg-sand border border-border p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label htmlFor="contact-name" className="block text-xs font-medium text-ink mb-1">
+                      {t.contact_name}
+                    </label>
+                    <input
+                      id="contact-name"
+                      type="text"
+                      required
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="contact-rel" className="block text-xs font-medium text-ink mb-1">
+                      {t.relationship}
+                    </label>
+                    <input
+                      id="contact-rel"
+                      type="text"
+                      required
+                      value={contactRelation}
+                      onChange={(e) => setContactRelation(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="contact-phone" className="block text-xs font-medium text-ink mb-1">
+                      {t.phone_number}
+                    </label>
+                    <input
+                      id="contact-phone"
+                      type="tel"
+                      required
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                      placeholder="077 123 4567"
+                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2 text-xs text-muted cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={contactConsent}
+                    onChange={(e) => setContactConsent(e.target.checked)}
+                    className="mt-0.5 accent-teal"
+                  />
+                  <span>{t.consent_prompt}</span>
+                </label>
+
+                {contactError && <p className="text-xs text-risk-critical">{contactError}</p>}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="submit"
+                    className="rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-4 py-2 text-xs font-semibold transition-colors"
+                  >
+                    {t.save_contact}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowContactForm(false)}
+                    className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-mist transition-colors"
+                  >
+                    {t.cancel}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {plan.trustedContacts.length > 0 && (
+              <ul className="space-y-2">
+                {plan.trustedContacts.map((c) => (
+                  <li
+                    key={c.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-sand/70 px-3.5 py-2.5"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-ink">{c.name}</p>
+                      <p className="text-xs text-muted">
+                        {c.relationship} · {formatPhoneNumber(c.phone)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}
+                        className="inline-flex items-center gap-1 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-3 py-1.5 text-xs font-semibold transition-colors"
+                      >
+                        <Phone size={12} aria-hidden="true" />
+                        <span>Call</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveContact(c.id)}
+                        aria-label={`Remove ${c.name}`}
+                        className="rounded-full p-1.5 text-muted hover:text-risk-critical transition-colors"
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {navButtons}
+          </section>
+        )}
+
+        {/* Step 4 — Safe environment */}
+        {stepIndex === 4 && (
+          <section className="card space-y-4">
+            <div className="space-y-2">
+              <h2 className="text-lg font-bold text-ink">{t.safe_environment_step}</h2>
+              <p className="text-sm text-muted">{t.safe_environment_label}</p>
+            </div>
+
+            <textarea
+              rows={4}
+              value={plan.safeEnvironment}
+              onChange={(e) =>
+                setPlan((prev) => ({
+                  ...prev,
+                  safeEnvironment: e.target.value,
+                  updatedAt: new Date().toISOString(),
+                }))
+              }
+              placeholder="e.g., Ask someone I trust to hold onto anything I could use to hurt myself, stay in a shared room..."
+              className="w-full rounded-xl border border-border bg-sand px-3.5 py-2.5 text-sm text-ink placeholder:text-muted"
+            />
+
+            {navButtons}
+          </section>
+        )}
+
+        {/* Step 5 — Reasons to live */}
+        {stepIndex === 5 && (
+          <section className="card space-y-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <Heart size={15} className="text-risk-critical" aria-hidden="true" />
+                <h2 className="text-lg font-bold text-ink">{t.reasons_to_live}</h2>
+              </div>
+              <p className="text-sm text-muted">{t.reasons_to_live}</p>
+            </div>
+
+            <PlanListBody
+              items={plan.reasonsToLive}
+              suggestions={[]}
+              inputValue={reasonInput}
+              onInputChange={setReasonInput}
+              onAdd={(val) => addListItem('reasonsToLive', val, () => setReasonInput(''))}
+              onRemove={(idx) => removeListItem('reasonsToLive', idx)}
+              addLabel={t.add_item}
+              inputId="reasons-input"
+              label={t.reasons_to_live}
+            />
+
+            {navButtons}
+          </section>
+        )}
+      </main>
+
+      {/* Actions: download / print */}
+      <div className="px-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border bg-surface/40">
+        <div className="flex items-center gap-1.5 text-xs text-deep-teal bg-mist/70 px-3 py-1 rounded-full">
+          <CheckCircle2 size={13} aria-hidden="true" />
+          <span>{t.saved_locally}</span>
         </div>
-      </section>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadSummary}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-sand hover:bg-mist px-3.5 py-2 text-xs font-semibold text-ink transition-colors"
+          >
+            <Download size={14} aria-hidden="true" />
+            <span>{t.download_plan}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-sand hover:bg-mist px-3.5 py-2 text-xs font-semibold text-ink transition-colors print:hidden"
+          >
+            <Printer size={14} aria-hidden="true" />
+            <span>{t.print_plan}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Brown bottom bar per PDF design */}
+      <footer
+        className="border-t border-border px-3 py-2.5 text-center fixed bottom-0 left-0 right-0 z-40"
+        style={{ backgroundColor: '#8D7B5C' }}
+      >
+        <p className="text-xs text-white flex flex-wrap items-center justify-center gap-2">
+          <span className="font-medium">{t.red_chat_bottom_bar}</span>
+          <a
+            href="tel:1191"
+            className="inline-flex items-center gap-1 font-bold text-white underline underline-offset-2"
+          >
+            <Phone size={12} aria-hidden="true" />
+            1191
+          </a>
+        </p>
+      </footer>
     </div>
   )
 }
@@ -667,6 +703,7 @@ interface PlanListSectionProps {
   onRemove: (index: number) => void
   addLabel: string
   inputId: string
+  navButtons: React.ReactNode
 }
 
 function PlanListSection({
@@ -680,12 +717,13 @@ function PlanListSection({
   onRemove,
   addLabel,
   inputId,
+  navButtons,
 }: PlanListSectionProps) {
   return (
-    <section className="card space-y-3">
-      <div>
-        <h2 className="text-base font-bold text-ink">{title}</h2>
-        <p className="text-xs text-muted mt-0.5">{hint}</p>
+    <section className="card space-y-4">
+      <div className="space-y-2">
+        <h2 className="text-lg font-bold text-ink">{title}</h2>
+        <p className="text-sm text-muted">{hint}</p>
       </div>
       <PlanListBody
         items={items}
@@ -698,6 +736,7 @@ function PlanListSection({
         inputId={inputId}
         label={title}
       />
+      {navButtons}
     </section>
   )
 }

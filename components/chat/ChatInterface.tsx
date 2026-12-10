@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { Send, AlertCircle, Heart, Phone, ArrowLeft } from 'lucide-react'
+import { Send, AlertCircle, Phone, ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -145,8 +145,7 @@ export default function ChatInterface() {
       lower.includes('rapid reset') ||
       action.includes('සිසිල් ජල') ||
       action.includes('ක්ෂණික සන්සුන්') ||
-      action.includes('குளிர் நீர்') ||
-      action.includes('உடனடி அமைதி')
+      action.includes('குளிர் நீர்')
     ) {
       openCalmTab('tipp')
       return
@@ -205,49 +204,48 @@ export default function ChatInterface() {
     critical: t.risk_critical,
   }
 
+  const quickReplies = [
+    t.red_quick_reply_1,
+    t.red_quick_reply_2,
+    t.red_quick_reply_3,
+  ]
+
   return (
     <div className="flex flex-col h-screen max-w-2xl mx-auto bg-sand border-x border-border/60">
-      {/* Calm, clear Header — 24X as temporary bridge */}
-      <header className="px-4 py-3 bg-surface border-b border-border sticky top-0 z-10 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <Link
-              href="/"
-              aria-label={t.back_home}
-              className="inline-flex items-center justify-center rounded-full p-1.5 text-ink hover:bg-mist transition-colors"
+      {/* Top pill bar: Back / 24X badge / Quick exit */}
+      <header className="px-4 py-3 bg-surface border-b border-border flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/"
+            aria-label={t.red_back}
+            className="inline-flex items-center justify-center rounded-full p-1.5 text-ink hover:bg-mist/20 transition-colors"
+          >
+            <ArrowLeft size={18} aria-hidden="true" />
+          </Link>
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-full border border-teal/50 bg-mist/30 text-teal text-xs font-semibold">
+              24X
+            </span>
+            <h1 className="text-sm sm:text-base font-semibold text-ink leading-tight">
+              {t.speaking_to}
+            </h1>
+            <span
+              className={cn(
+                'inline-block text-[11px] font-medium px-2 py-0.5 rounded-full border',
+                riskBadgeStyles[riskTier]
+              )}
             >
-              <ArrowLeft size={18} aria-hidden="true" />
-            </Link>
-            <div>
-              <h1 className="text-sm sm:text-base font-semibold text-ink leading-tight">
-                {t.speaking_to}
-              </h1>
-              <span
-                className={cn(
-                  'inline-block mt-0.5 text-[11px] font-medium px-2 py-0.5 rounded-full border',
-                  riskBadgeStyles[riskTier]
-                )}
-              >
-                {riskLabels[riskTier]}
-              </span>
-            </div>
-          </div>
-
-          {/* 24X bridge notice */}
-          <div className="flex items-center gap-2 text-xs text-mist/80">
-            <span className="bg-mist/20 px-2 py-0.5 rounded">
-              24X — temporary bridge when phone lines are busy / down
+              {riskLabels[riskTier]}
             </span>
           </div>
-
-          <CrisisToolbar
-            compact
-            showLanguageToggle
-            externalCalmOpen={calmOpen}
-            onExternalCalmOpenChange={setCalmOpen}
-            calmInitialTab={calmTab}
-          />
         </div>
+        <CrisisToolbar
+          compact
+          showLanguageToggle
+          externalCalmOpen={calmOpen}
+          onExternalCalmOpenChange={setCalmOpen}
+          calmInitialTab={calmTab}
+        />
       </header>
 
       {/* Messages */}
@@ -257,26 +255,40 @@ export default function ChatInterface() {
         className="flex-1 overflow-y-auto p-4 space-y-4"
       >
         {messages.length === 0 && (
-          <div className="text-center py-12 px-4 max-w-md mx-auto space-y-3">
-            <div className="w-16 h-16 mx-auto rounded-full bg-mist flex items-center justify-center">
-              <Heart size={30} className="text-teal" aria-hidden="true" />
+          <div className="text-center py-12 px-4 max-w-md mx-auto space-y-4">
+            <div className="space-y-1">
+              <p className="text-lg font-semibold text-ink">{t.red_chat_assistant1}</p>
+              <p className="text-sm text-muted leading-relaxed">
+                {t.red_home_sub}
+              </p>
             </div>
-            <p className="text-lg font-semibold text-ink">{t.chat_welcome}</p>
-            <p className="text-sm text-muted leading-relaxed">{t.chat_subwelcome}</p>
-            <div className="pt-2 flex flex-wrap justify-center gap-2">
+            {/* User bubble (right, mint) */}
+            <div className="ml-auto max-w-[80%] bg-teal text-teal-foreground px-4 py-2.5 rounded-2xl rounded-br-sm text-sm whitespace-pre-wrap self-end">
+              {t.red_chat_user1}
+            </div>
+            {/* Quick-reply chips (one mint, two dark) */}
+            <div className="flex flex-wrap justify-center gap-2">
               <button
                 type="button"
-                onClick={() => setCalmOpen(true)}
-                className="rounded-full bg-mist hover:bg-teal hover:text-teal-foreground text-deep-teal px-4 py-2 text-xs font-semibold transition-colors"
+                onClick={() => sendText(t.red_quick_reply_1)}
+                className="rounded-full bg-teal hover:bg-deep-teal text-teal-foreground px-4 py-2 text-xs font-medium transition-colors"
               >
-                {t.calm_now}
+                {t.red_quick_reply_1}
               </button>
-              <Link
-                href="/safety"
-                className="rounded-full bg-surface border border-border hover:border-teal text-ink px-4 py-2 text-xs font-medium transition-colors"
+              <button
+                type="button"
+                onClick={() => sendText(t.red_quick_reply_2)}
+                className="rounded-full border border-border bg-surface text-ink px-4 py-2 text-xs font-medium transition-colors"
               >
-                {t.open_safety_plan}
-              </Link>
+                {t.red_quick_reply_2}
+              </button>
+              <button
+                type="button"
+                onClick={() => sendText(t.red_quick_reply_3)}
+                className="rounded-full border border-border bg-surface text-ink px-4 py-2 text-xs font-medium transition-colors"
+              >
+                {t.red_quick_reply_3}
+              </button>
             </div>
           </div>
         )}
@@ -287,7 +299,7 @@ export default function ChatInterface() {
             className={cn(
               'max-w-[85%] p-3.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap',
               msg.role === 'user'
-                ? 'ml-auto bg-teal text-teal-foreground rounded-br-sm shadow-sm'
+                ? 'ml-auto bg-teal text-teal-foreground rounded-br-sm'
                 : 'mr-auto bg-surface border border-border text-ink rounded-bl-sm shadow-sm'
             )}
           >
@@ -345,22 +357,26 @@ export default function ChatInterface() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input */}
+      {/* Input composer: dark outlined input + mint mic, per PDF */}
       <form
         onSubmit={handleSubmit}
-        className="border-t border-border p-3 flex gap-2 bg-surface"
+        className="border-t border-border p-3 flex gap-2 bg-surface/50"
       >
-        <label htmlFor="chat-message-input" className="sr-only">
-          {t.chat_placeholder}
-        </label>
         <input
           id="chat-message-input"
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={t.chat_placeholder}
-          className="flex-1 px-4 py-2.5 border border-border rounded-full text-sm bg-sand text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-teal/50"
+          placeholder={t.red_chat_composer_ph}
+          className="flex-1 px-4 py-2.5 border border-border/30 rounded-full text-sm bg-sand/50 text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-teal/30"
         />
+        <button
+          type="button"
+          aria-label={t.red_voice_end_call}
+          className="p-2.5 rounded-full bg-teal hover:bg-deep-teal text-teal-foreground flex items-center justify-center transition-colors"
+        >
+          <span aria-hidden="true">🎤</span>
+        </button>
         <button
           type="submit"
           disabled={loading || !input.trim()}
@@ -377,29 +393,19 @@ export default function ChatInterface() {
         </button>
       </form>
 
-      {/* Emergency Footer */}
-      <footer className="border-t border-border px-3 py-2.5 bg-risk-critical/10 text-center">
-        <p className="text-xs text-ink flex flex-wrap items-center justify-center gap-2">
-          <span className="inline-flex items-center gap-1 text-risk-critical font-medium">
-            <AlertCircle size={13} aria-hidden="true" />
-            {t.disclaimer}
-          </span>
-          <span className="text-[10px] text-mist/70 font-medium">
-            24X is a temporary bridge when phone lines are busy or down.
-          </span>
+      {/* Brown bottom bar per PDF design */}
+      <footer
+        className="border-t border-border px-3 py-2.5 text-center"
+        style={{ backgroundColor: '#8D7B5C' }}
+      >
+        <p className="text-xs text-white flex flex-wrap items-center justify-center gap-2">
+          <span className="font-medium">{t.red_chat_bottom_bar}</span>
           <a
             href="tel:1191"
-            className="inline-flex items-center gap-1 font-bold text-deep-teal underline underline-offset-2"
+            className="inline-flex items-center gap-1 font-bold text-white underline underline-offset-2"
           >
             <Phone size={12} aria-hidden="true" />
             1191
-          </a>
-          <a
-            href="tel:2477"
-            className="inline-flex items-center gap-1 font-bold text-deep-teal underline underline-offset-2"
-          >
-            <Phone size={12} aria-hidden="true" />
-            2477
           </a>
         </p>
       </footer>

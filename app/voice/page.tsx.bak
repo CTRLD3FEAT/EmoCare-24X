@@ -1,0 +1,366 @@
+'use client'
+
+import { useState, useRef, useEffect, useCallback } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, Phone, Mic, MicOff, Send, RotateCcw } from 'lucide-react'
+import { useLanguage } from '@/components/crisis/LanguageProvider'
+import CrisisToolbar from '@/components/crisis/CrisisToolbar'
+import ImmediateSupportCard from '@/components/crisis/ImmediateSupportCard'
+import { Language, RiskTier } from '@/types'
+import { cn } from '@/lib/utils'
+
+type CallState = 'idle' | 'ringing' | 'connected' | 'ended'
+type TurnPhase = 'listening' | 'thinking' | 'speaking'
+
+const LANG_META: Record<Language, { label: string; recLang: string; greeting: string }> = {
+  en: {
+    label: 'English',
+    recLang: 'en-US',
+    greeting:
+      'Hello, this is 24X crisis support. I am here to listen without judgment. How are you feeling right now?',
+  },
+  si: {
+    label: 'සිංහල',
+    recLang: 'si-LK',
+    greeting:
+      'ආයුබෝවන්, මම 24X මානසික සහය සේවාව. මම ඔබට සවන් දීමට සූදානම්. ඔබට මේ මොහොතේ කෙසේ දැනෙනවාද?',
+  },
+  ta: {
+    label: 'தமிழ்',
+    recLang: 'ta-IN',
+    greeting:
+      'வணக்கம், இது 24X மனநல ஆதரவுச் சேவை. நான் கவனமாகக் கேட்கிறேன். இந்த நேரத்தில் நீங்கள் எப்படி உணர்கிறீர்கள்?',
+  },
+}
+
+const DEFAULT_MIC_LEVELS = [16, 22, 18, 24, 16]
+
+// ─── MediaStream Visualizer (side-branch from session stream) ──────────
+function useVoiceVisualizer(stream: MediaStream | null, reducedMotion: boolean) {
+  const [micLevels, setMicLevels] = useState<number[]>(DEFAULT_MIC_LEVELS)
+  const animationFrame = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!stream) return
+
+    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
+    const ctx = new AudioContextClass()
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = 256
+    analyser.minDecibels = -90
+    analyser.maxDecibels = -10
+    analyser.smoothingTimeConstant = 0.8
+
+    const source = ctx.createMediaStreamSource(stream)
+    source.connect(analyser)
+
+    const freqData = new Uint8Array(analyser.frequencyBinCount)
+
+    function renderBars() {
+      analyser.getFrequencyData(freqData)
+      const bars: number[] = []
+      const binCount = freqData.length
+      const binPerBar = Math.max(1, Math.floor(binCount / 5))
+      for (let b = 0; b < 5; b += 1) {
+        const start = b * binPerBar
+        const end = Math.min(start + binPerBar, binCount)
+        let sum = 0
+        for (let i = start; i < end; i += 1) sum += freqData[i]
+        const avg = sum / (end - start)
+        bars.push(Math.max(10, Math.min(100, Math.round((avg / 255) * 100))))
+      }
+      setMicLevels(bars)
+      if (!reducedMotion) animationFrame.current = requestAnimationFrame(renderBars)
+    }
+
+    renderBars()
+
+    return () => {
+      if (animationFrame.current) cancelAnimationFrame(animationFrame.current)
+      source.disconnect()
+      analyser.disconnect()
+    }
+  }, [stream, reducedMotion])
+
+  return { micLevels }
+}
+
+// ─── Duration formatter ────────────────────────────────────────────────
+function fmt(s: number): string {
+  const m = Math.floor(s / 1000)
+  const sec = s % 1000
+  return `${m}:${sec > 99 ? sec : sec > 9 ? '0' + sec : '00' + sec}`
+}
+
+// ─── Voice Call Component ─────────────────────────────────────────────
+export default function VoicePage() {
+  const { language, t } = useLanguage()
+  const [callState, setCallState] = useState<CallState>('idle')
+  const [phase, setPhase] = useState<TurnPhase>('listening')
+  const [isMuted, setIsMuted] = useState(false)
+  const [typedText, setTypedText] = useState('')
+  const [transcript, setTranscript] = useState<{ role: 'user' | 'assistant'; text: string }[]>([])
+  const [duration, setDuration] = useState(0)
+  const [riskTier, setRiskTier] = useState<RiskTier>('low')
+  const [emergencyRequired, setEmergencyRequired] = useState(false)
+  const [suggestedActions, setSuggestedActions] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const captureRef = useRef<MediaStream | null>(null)
+
+  const { micLevels } = useVoiceVisualizer(captureRef.current, reducedMotion)
+
+  // Duration timer
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    if (callState === 'connected' && phase === 'speaking') {
+      timer = setInterval(() => setDuration(d => d + 100), 100)
+    }
+    return () => {
+      if (timer) clearInterval(timer)
+    }
+  }, [callState, phase])
+
+  // Tab hidden → stop drawing
+  useEffect(() => {
+    const handler = () => {
+      if (document.hidden && captureRef.current) {
+        captureRef.current.getTracks().forEach(t => t.stop())
+        captureRef.current = null
+      }
+    }
+    document.addEventListener('visibilitychange', handler)
+    return () => document.removeEventListener('visibilitychange', handler)
+  }, [])
+
+  const startCall = useCallback(() => {
+    setCallState('connected')
+    setPhase('listening')
+    setDuration(0)
+    setError(null)
+    setIsMuted(false)
+    captureRef.current = null
+    setSttMode('media-recorder')
+  }, [])
+
+  const endCall = useCallback(() => {
+    setCallState('ended')
+    setPhase('listening')
+    setTranscript([])
+    setTypedText('')
+    setDuration(0)
+    setError('')
+    setIsMuted(false)
+    if (captureRef.current) {
+      captureRef.current.getTracks().forEach(track => track.stop())
+      captureRef.current = null
+    }
+  }, [])
+
+  const toggleMicMute = useCallback(() => {
+    setIsMuted(prev => {
+      const next = !prev
+      if (next) {
+        setPhase('listening')
+        if (captureRef.current) {
+          captureRef.current.getTracks().forEach(track => track.stop())
+        }
+      } else {
+        setPhase('listening')
+      }
+      return next
+    })
+  }, [])
+
+  const handleSubmit = useCallback((e: React.FormEvent) => {
+    e.preventDefault()
+    if (!typedText.trim() || phase === 'thinking') return
+    const text = typedText.trim()
+    setTranscript(prev => [...prev, { role: 'user', text }])
+    setTypedText('')
+    setPhase('thinking')
+    // Chat API call would go here
+  }, [typedText, phase])
+
+  // ─── Render ───
+
+  if (callState === 'idle') {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center bg-sand text-ink min-h-screen">
+        <h2 className="text-2xl font-bold mb-4 text-deep-teal">{t.call_start}</h2>
+        <button
+          onClick={startCall}
+          className="w-full py-3 rounded-full text-sm font-semibold bg-teal hover:bg-deep-teal text-teal-foreground transition-colors"
+          aria-label={t.call_start}
+        >
+          <Phone size={18} aria-hidden="true" />
+          <span>{t.call_start}</span>
+        </button>
+      </div>
+    )
+  }
+
+  if (callState === 'ended') {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-center space-y-5 bg-sand text-ink">
+        <div className="w-20 h-20 bg-mist rounded-full flex items-center justify-center">
+          <Phone size={30} className="text-deep-teal" aria-hidden="true" />
+        </div>
+        <div>
+          <h2 className="text-xl font-bold text-ink">Call Ended</h2>
+          <p className="text-sm text-muted mt-1.5">
+            Duration: {fmt(duration)} · Thank you for talking with us.
+          </p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          <a href="tel:1191" className="btn-secondary text-xs py-2 px-4 inline-flex items-center gap-1.5">
+            <Phone size={14} aria-hidden="true" />
+            <span>{t.call_samaritans}</span>
+          </a>
+          <Link href="/safety" className="btn-secondary text-xs py-2 px-4">
+            {t.open_safety_plan}
+          </Link>
+        </div>
+        <button
+          type="button"
+          onClick={endCall}
+          className="btn-primary inline-flex items-center gap-2"
+        >
+          <RotateCcw size={15} aria-hidden="true" />
+          <span>New Call</span>
+        </button>
+      </div>
+    )
+  }
+
+  // Connected call view
+  return (
+    <main className="flex flex-col h-screen bg-sand text-ink min-h-screen">
+      <CrisisToolbar compact showLanguageToggle={false} />
+
+      {/* Status pill + visualizer */}
+      <div className="text-center space-y-2 p-4" role="status" aria-live="polite">
+        <div
+          className={cn(
+            'inline-flex items-center gap-2.5 px-4 py-2 rounded-full text-xs font-medium border',
+            phase === 'listening'
+              ? 'bg-mist border-teal/30 text-deep-teal'
+              : phase === 'thinking'
+                ? 'bg-risk-moderate/15 border-risk-moderate/40 text-ink'
+                : 'bg-teal/15 border-teal/40 text-deep-teal'
+          )}
+        >
+          <span
+            className={cn(
+              'w-2.5 h-2.5 rounded-full',
+              phase === 'listening'
+                ? 'bg-teal animate-pulse'
+                : phase === 'thinking'
+                  ? 'bg-risk-moderate animate-pulse'
+                  : 'bg-deep-teal'
+            )}
+            aria-hidden="true"
+          />
+          <span>
+            {phase === 'listening'
+              ? t.status_listening
+              : phase === 'thinking'
+                ? t.status_thinking
+                : t.status_speaking}
+          </span>
+        </div>
+
+        {/* Mic volume bars */}
+        {phase === 'listening' && (
+          <span className="inline-flex items-end gap-0.5 h-4" aria-hidden="true">
+            {micLevels.map((lvl, idx) => (
+              <span
+                key={idx}
+                className="w-1 rounded-full bg-teal/60"
+                style={{ height: `${Math.max(20, lvl)}%` }}
+              />
+            ))}
+          </span>
+        )}
+      </div>
+
+      {/* Transcript */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-sand/50">
+        {transcript.map((msg, idx) => (
+          <div key={idx} className={msg.role === 'user' ? 'text-right' : 'text-left'}>
+            <span
+              className={cn(
+                'inline-block px-3.5 py-2 rounded-2xl max-w-[88%] text-xs',
+                msg.role === 'user'
+                  ? 'ml-auto bg-teal/10 text-teal-foreground border border-teal/20'
+                  : 'mr-auto bg-surface border border-border text-ink'
+              )}
+            >
+              {msg.text}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* Emergency support */}
+      {(riskTier === 'high' || riskTier === 'critical' || emergencyRequired) && (
+        <ImmediateSupportCard
+          compact
+          riskTier={riskTier}
+          emergencyRequired={emergencyRequired}
+          suggestedActions={suggestedActions}
+          onOpenCalmNow={() => {}}
+        />
+      )}
+
+      {/* Mic toggle */}
+      <div className="px-4 pb-3">
+        <button
+          type="button"
+          onClick={toggleMicMute}
+          aria-pressed={isMuted}
+          aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+          className={cn(
+            'w-full py-3 rounded-full text-sm font-semibold transition-colors flex items-center justify-center gap-2',
+            isMuted
+              ? 'bg-surface border border-border text-muted hover:bg-mist'
+              : 'bg-teal text-teal-foreground hover:bg-deep-teal'
+          )}
+        >
+          {isMuted ? <MicOff size={17} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+          <span>{isMuted ? 'Muted — tap to listen' : 'Listening — tap to mute'}</span>
+        </button>
+      </div>
+
+      {/* Text fallback */}
+      <form onSubmit={handleSubmit} className="flex gap-2 px-4 pb-4">
+        <label htmlFor="voice-typed-input" className="sr-only">{t.chat_placeholder}</label>
+        <input
+          id="voice-typed-input"
+          value={typedText}
+          onChange={e => setTypedText(e.target.value)}
+          placeholder={`Type in ${language === 'si' ? 'සිංහල' : language === 'ta' ? 'தமிழ்' : 'English'}…`}
+          className="flex-1 px-4 py-2.5 rounded-full text-sm bg-sand border border-border text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-teal/50"
+        />
+        <button
+          type="submit"
+          disabled={!typedText.trim() || phase === 'thinking'}
+          aria-label={t.send}
+          className="px-4 py-2.5 rounded-full text-sm font-semibold bg-teal hover:bg-deep-teal text-teal-foreground disabled:opacity-40"
+        >
+          <Send size={15} aria-hidden="true" />
+        </button>
+      </form>
+
+      {/* End call */}
+      <button
+        type="button"
+        onClick={endCall}
+        className="w-full py-2.5 bg-risk-critical hover:opacity-90 text-white font-semibold rounded-full text-sm"
+      >
+        End Call
+      </button>
+    </main>
+  )
+}
