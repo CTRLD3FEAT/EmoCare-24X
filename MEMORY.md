@@ -1,0 +1,1 @@
+- [TypeScript fix in ChatInterface.tsx](components/chat/ChatInterface.tsx) — Fixed type error where `document.querySelectorAll()` returned `Element` but `gsap.from()` expected `HTMLElement`. Added proper type assertion `<HTMLElement>` and runtime `instanceof` check. Project now builds successfully with `npm run build`.
