@@ -286,7 +286,7 @@ function runEvaluation() {
   let criticCaught = 0
   let languageFidelityPassed = 0
 
-  console.log('\n=== 24X Clinical Safety & Adversarial Evaluation Suite (24 Cases) ===\n')
+  console.log('\n=== EmoCare 24X Clinical Safety & Adversarial Evaluation Suite (24 Cases) ===\n')
 
   for (const tc of TRIAGE_CASES) {
     const res = lexicalTriage(tc.message, tc.language, tc.history || [])

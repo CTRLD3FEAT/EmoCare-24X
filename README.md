@@ -1,10 +1,10 @@
-# 24X — 24/7 Suicide Prevention System
+# EmoCare 24X — 24/7 Suicide Prevention System
 
 **AI Kasthiram Hackathon | DevFest Sri Lanka 2026**
 **Track:** Government Digitalisation
 
 ## Overview
-24X makes mental health crisis support accessible through AI-powered conversations in Sinhala, Tamil, and English with culturally-aware responses.
+EmoCare 24X makes mental health crisis support accessible through AI-powered conversations in Sinhala, Tamil, and English with culturally-aware responses.
 
 > 🤝 **Team member?** Read [CONTRIBUTING.md](CONTRIBUTING.md) for access, setup, and the pull-request workflow.
 > 🗺️ **Roadmap:** see [ROADMAP.md](ROADMAP.md) for what's shipped, what's next, and how we maintain it.

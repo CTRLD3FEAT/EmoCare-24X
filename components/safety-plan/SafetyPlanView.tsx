@@ -238,7 +238,7 @@ export default function SafetyPlanView() {
 
   const handleDownloadSummary = () => {
     const lines = [
-      `24X — ${t.safety_plan_title}`,
+      `EmoCare 24X — ${t.safety_plan_title}`,
       `====================================`,
       '',
       `${t.warning_signs}:`,
@@ -344,7 +344,7 @@ export default function SafetyPlanView() {
         )}
       </header>
 
-      {/* 24X bridge notice */}
+      {/* EmoCare 24X bridge notice */}
       <p className="text-xs text-muted bg-surface/80 border border-border rounded-xl px-4 py-2.5 text-center leading-relaxed">
         {t.disclaimer}
       </p>

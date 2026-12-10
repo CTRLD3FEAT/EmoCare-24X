@@ -6,14 +6,14 @@ import { getFallbackResponse } from '@/lib/gemini'
 const VOICES = {
   en: {
     language: 'en-US',
-    greeting: 'You have reached 24X. Share as much or as little as you feel comfortable sharing.',
+    greeting: 'You have reached EmoCare 24X. Share as much or as little as you feel comfortable sharing.',
     prompt: 'Speak whenever you are ready, or press 1 to hear support numbers.',
     goodbye: 'We did not hear a reply. You can call again whenever you are ready.',
   },
   ta: {
     language: 'ta-IN',
     voice: 'Google.ta-IN-Standard-C',
-    greeting: 'நீங்கள் 24X சேவையை அழைத்துள்ளீர்கள். உங்களுக்கு வசதியான அளவுக்குப் பகிரலாம்.',
+    greeting: 'நீங்கள் EmoCare 24X சேவையை அழைத்துள்ளீர்கள். உங்களுக்கு வசதியான அளவுக்குப் பகிரலாம்.',
     prompt: 'தயாரானதும் பேசுங்கள். உதவி எண்களைக் கேட்க 1 ஐ அழுத்துங்கள்.',
     goodbye: 'உங்கள் பதில் கேட்கவில்லை. தயாரானதும் மீண்டும் அழைக்கலாம்.',
   },
@@ -22,7 +22,7 @@ const VOICES = {
 export function createCallTwiML(lang: Language, message?: string): string {
   const response = new twilio.twiml.VoiceResponse()
   if (lang === 'si') {
-    response.say({ language: 'en-US' }, 'Sinhala is available in the browser version of 24X. This phone line does not currently offer Sinhala.')
+    response.say({ language: 'en-US' }, 'Sinhala is available in the browser version of EmoCare 24X. This phone line does not currently offer Sinhala.')
     response.hangup()
     return response.toString()
   }

@@ -13,9 +13,9 @@ const LANG_LABEL: Record<Language, string> = {
 }
 
 const GREETING_PROMPTS: Record<Language, string> = {
-  en: 'Greet the caller warmly and gently in English as 24X crisis support. Keep it to two short, calm sentences asking how they are feeling right now.',
-  si: 'Greet the caller warmly and gently in natural spoken Sinhala (සිංහල) as 24X crisis support. Keep it to two short, calm sentences asking how they are feeling right now.',
-  ta: 'Greet the caller warmly and gently in natural spoken Tamil (தமிழ்) as 24X crisis support. Keep it to two short, calm sentences asking how they are feeling right now.',
+  en: 'Greet the caller warmly and gently in English as EmoCare 24X crisis support. Keep it to two short, calm sentences asking how they are feeling right now.',
+  si: 'Greet the caller warmly and gently in natural spoken Sinhala (සිංහල) as EmoCare 24X crisis support. Keep it to two short, calm sentences asking how they are feeling right now.',
+  ta: 'Greet the caller warmly and gently in natural spoken Tamil (தமிழ்) as EmoCare 24X crisis support. Keep it to two short, calm sentences asking how they are feeling right now.',
 }
 
 export async function POST(request: NextRequest) {
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       .map((r) => r.content)
       .join(' ')
 
-    const systemInstruction = `You are 24X, a deeply compassionate, calm, human-sounding voice crisis support companion for Sri Lanka.
+    const systemInstruction = `You are EmoCare 24X, a deeply compassionate, calm, human-sounding voice crisis support companion for Sri Lanka.
 
 VOICE & PRESENCE:
 - Speak naturally like a warm, unhurried, attentive counselor on a live phone call—gentle pace, soft empathy, never robotic or rushed.

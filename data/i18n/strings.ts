@@ -2,7 +2,7 @@ import { Language } from '@/types'
 
 const en = {
   // Core UI
-  app_name: '24X',
+  app_name: 'EmoCare 24X',
   tagline: 'Calm, confidential support — whenever you need someone',
   select_language: 'Choose your language',
   choose_channel: 'How would you like to connect?',
@@ -17,7 +17,7 @@ const en = {
 
   // Channels
   channel_chat: 'Chat Now',
-  channel_chat_desc: 'Write at your own pace with 24X',
+  channel_chat_desc: 'Write at your own pace with EmoCare 24X',
   channel_voice: 'Voice Call',
   channel_voice_desc: 'Speak aloud in English, Sinhala, or Tamil',
   channel_safety: 'My Safety Plan',
@@ -34,7 +34,7 @@ const en = {
   chat_subwelcome: 'Take a slow breath. Share as much or as little as feels comfortable.',
   chat_placeholder: 'Type your message...',
   send: 'Send',
-  speaking_to: 'Speaking with 24X',
+  speaking_to: 'Speaking with EmoCare 24X',
   status_thinking: 'Thinking gently…',
   status_listening: 'Listening — speak when ready',
   status_speaking: 'Speaking…',
@@ -128,7 +128,7 @@ export type TranslationDictionary = typeof en
 
 const si: TranslationDictionary = {
   // Core UI
-  app_name: '24X',
+  app_name: 'EmoCare 24X',
   tagline: 'ඔබට අවශ්‍ය සෑම මොහොතකම සන්සුන්, රහස්‍ය මානසික සහය',
   select_language: 'ඔබේ භාෂාව තෝරන්න',
   choose_channel: 'ඔබ සම්බන්ධ වීමට කැමති කෙසේද?',
@@ -143,7 +143,7 @@ const si: TranslationDictionary = {
 
   // Channels
   channel_chat: 'දැන් කතාබහ කරන්න',
-  channel_chat_desc: 'ඔබේම වේගයෙන් 24X සමඟ ලියා කතා කරන්න',
+  channel_chat_desc: 'ඔබේම වේගයෙන් EmoCare 24X සමඟ ලියා කතා කරන්න',
   channel_voice: 'හඬ ඇමතුම',
   channel_voice_desc: 'සිංහල, දෙමළ හෝ ඉංග්‍රීසි භාෂාවෙන් කතා කරන්න',
   channel_safety: 'මගේ ආරක්ෂක සැලැස්ම',
@@ -160,7 +160,7 @@ const si: TranslationDictionary = {
   chat_subwelcome: 'හෙමින් හුස්මක් ගන්න. ඔබට පහසු ප්‍රමාණයට පමණක් බෙදා ගන්න.',
   chat_placeholder: 'ඔබේ පණිවිඩය මෙහි ලියන්න...',
   send: 'යවන්න',
-  speaking_to: '24X සමඟ කතා කරයි',
+  speaking_to: 'EmoCare 24X සමඟ කතා කරයි',
   status_thinking: 'සැලකිල්ලෙන් සිතමින් සිටී…',
   status_listening: 'සවන් දෙමින් සිටී — කතා කරන්න',
   status_speaking: 'කතා කරමින් සිටී…',
@@ -252,7 +252,7 @@ const si: TranslationDictionary = {
 
 const ta: TranslationDictionary = {
   // Core UI
-  app_name: '24X',
+  app_name: 'EmoCare 24X',
   tagline: 'உங்களுக்குத் தேவைப்படும் நேரத்தில் அமைதியான, இரகசியமான ஆதரவு',
   select_language: 'உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்',
   choose_channel: 'எவ்வாறு தொடர்பு கொள்ள விரும்புகிறீர்கள்?',
@@ -267,7 +267,7 @@ const ta: TranslationDictionary = {
 
   // Channels
   channel_chat: 'இப்போது உரையாடுங்கள்',
-  channel_chat_desc: 'உங்கள் வேகத்தில் 24X உடன் எழுதிப் பேசுங்கள்',
+  channel_chat_desc: 'உங்கள் வேகத்தில் EmoCare 24X உடன் எழுதிப் பேசுங்கள்',
   channel_voice: 'குரல் அழைப்பு',
   channel_voice_desc: 'தமிழ், சிங்களம் அல்லது ஆங்கிலத்தில் பேசுங்கள்',
   channel_safety: 'எனது பாதுகாப்புத் திட்டம்',
@@ -284,7 +284,7 @@ const ta: TranslationDictionary = {
   chat_subwelcome: 'மெதுவாக மூச்சு விடுங்கள். உங்களுக்கு வசதியாக இருப்பதை மட்டும் பகிருங்கள்.',
   chat_placeholder: 'உங்கள் செய்தியை இங்கே தட்டச்சு செய்யுங்கள்...',
   send: 'அனுப்பு',
-  speaking_to: '24X உடன் பேசுகிறீர்கள்',
+  speaking_to: 'EmoCare 24X உடன் பேசுகிறீர்கள்',
   status_thinking: 'கவனமாகச் சிந்திக்கிறது…',
   status_listening: 'கேட்டுக் கொண்டிருக்கிறது — பேசலாம்',
   status_speaking: 'பேசுகிறது…',

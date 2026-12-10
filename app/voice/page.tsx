@@ -12,6 +12,8 @@ import {
   Headphones,
   RotateCcw,
   Sparkles,
+  Heart,
+  AlertCircle,
 } from 'lucide-react'
 import { useLanguage } from '@/components/crisis/LanguageProvider'
 import CrisisToolbar from '@/components/crisis/CrisisToolbar'
@@ -35,19 +37,19 @@ const LANG_META: Record<Language, { label: string; recLang: string; greeting: st
     label: 'English',
     recLang: 'en-US',
     greeting:
-      'Hello, this is 24X crisis support. I am here to listen without judgment. How are you feeling right now?',
+      'Hello, this is EmoCare 24X crisis support. I am here to listen without judgment. How are you feeling right now?',
   },
   si: {
     label: 'සිංහල',
     recLang: 'si-LK',
     greeting:
-      'ආයුබෝවන්, මම 24X මානසික සහය සේවාව. මම ඔබට සවන් දීමට සූදානම්. ඔබට මේ මොහොතේ කෙසේ දැනෙනවාද?',
+      'ආයුබෝවන්, මම EmoCare 24X මානසික සහය සේවාව. මම ඔබට සවන් දීමට සූදානම්. ඔබට මේ මොහොතේ කෙසේ දැනෙනවාද?',
   },
   ta: {
     label: 'தமிழ்',
     recLang: 'ta-IN',
     greeting:
-      'வணக்கம், இது 24X மனநல ஆதரவுச் சேவை. நான் கவனமாகக் கேட்கிறேன். இந்த நேரத்தில் நீங்கள் எப்படி உணர்கிறீர்கள்?',
+      'வணக்கம், இது EmoCare 24X மனநல ஆதரவுச் சேவை. நான் கவனமாகக் கேட்கிறேன். இந்த நேரத்தில் நீங்கள் எப்படி உணர்கிறீர்கள்?',
   },
 }
 
@@ -1306,7 +1308,7 @@ export default function VoiceCallPage() {
         <div className="bg-teal text-teal-foreground px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Phone size={17} aria-hidden="true" className="shrink-0" />
-            <h1 className="font-semibold text-sm sm:text-base truncate">24X Voice · {meta.label}</h1>
+            <h1 className="font-semibold text-sm sm:text-base break-words">EmoCare 24X Voice · {meta.label}</h1>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -1398,7 +1400,7 @@ export default function VoiceCallPage() {
               <div>
                 <p className="text-lg font-semibold text-ink">{t.status_connecting}</p>
                 <p className="text-sm text-muted mt-1">
-                  {voiceEngine === 'live' ? `Gemini Live Voice · ${meta.label}` : `24X Voice · ${meta.label}`}
+                  {voiceEngine === 'live' ? `Gemini Live Voice · ${meta.label}` : `EmoCare 24X Voice · ${meta.label}`}
                 </p>
               </div>
             </div>
@@ -1512,7 +1514,7 @@ export default function VoiceCallPage() {
                   <div className="text-left">
                     <span className="inline-block px-3.5 py-2 rounded-2xl rounded-bl-sm max-w-[88%] text-xs leading-relaxed bg-surface border border-teal/40 text-ink">
                       <span className="block text-[10px] font-semibold text-deep-teal mb-0.5">
-                        24X (speaking…)
+                        EmoCare 24X (speaking…)
                       </span>
                       {interimBotText}
                     </span>
@@ -1653,9 +1655,17 @@ export default function VoiceCallPage() {
         </div>
       </div>
 
-      <p className="mt-4 text-xs text-muted text-center px-6">
-        Your voice streams privately and is never stored on our servers.
-      </p>
+      {/* Footer with warning and credit */}
+      <footer className="border-t border-border px-4 py-1.5 text-center text-xs">
+        <div className="flex items-center justify-center gap-1.5 text-ink/70">
+          <AlertCircle size={12} className="text-teal shrink-0" aria-hidden="true" />
+          <span className="font-medium">If you are in immediate danger, please call 1191, 2477, 119, or 1990 directly.</span>
+        </div>
+        <div className="flex items-center justify-center gap-1 mt-1 text-ink/60">
+          <Heart size={10} className="text-teal" aria-hidden="true" />
+          <span>Developed with the love for humans by humans.</span>
+        </div>
+      </footer>
     </main>
   )
 }

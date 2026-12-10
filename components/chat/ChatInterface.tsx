@@ -232,8 +232,8 @@ export default function ChatInterface() {
 
   return (
     <div className="support-panel flex flex-col h-[100dvh] sm:h-[calc(100dvh-3rem)] max-w-3xl mx-auto bg-sand sm:border sm:rounded-3xl overflow-hidden">
-      {/* Calm, clear Header */}
-      <header className="shrink-0 px-4 sm:px-6 py-3 bg-surface border-b border-border">
+      {/* Calm, clear Header with glow effect */}
+      <header className="shrink-0 px-4 sm:px-6 py-3 bg-surface border-b border-border glow">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2.5">
             <Link
@@ -402,27 +402,17 @@ export default function ChatInterface() {
       </form>
 
       {/* Emergency Footer */}
-      <footer className="border-t border-border px-3 py-2.5 bg-risk-critical/10 text-center">
-        <p className="text-xs text-ink flex flex-wrap items-center justify-center gap-2">
-          <span className="inline-flex items-center gap-1 text-risk-critical font-medium">
-            <AlertCircle size={13} aria-hidden="true" />
-            {t.disclaimer}
-          </span>
-          <a
-            href="tel:1191"
-            className="inline-flex items-center gap-1 font-bold text-deep-teal underline underline-offset-2"
-          >
-            <Phone size={12} aria-hidden="true" />
-            1191
-          </a>
-          <a
-            href="tel:2477"
-            className="inline-flex items-center gap-1 font-bold text-deep-teal underline underline-offset-2"
-          >
-            <Phone size={12} aria-hidden="true" />
-            2477
-          </a>
+      <footer className="border-t border-border px-3 py-2 bg-risk-critical/10 text-center">
+        <p className="text-xs text-ink flex items-center justify-center gap-1.5">
+          <AlertCircle size={12} className="text-risk-critical shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{t.disclaimer}</span>
         </p>
+      </footer>
+      <footer className="border-t border-border px-4 py-1.5 text-center text-xs text-ink/60">
+        <div className="flex items-center justify-center gap-1">
+          <Heart size={10} className="text-teal" aria-hidden="true" />
+          <span>Developed with the love for humans by humans.</span>
+        </div>
       </footer>
     </div>
   )

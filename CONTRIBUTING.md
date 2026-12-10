@@ -1,4 +1,4 @@
-# Contributing to 24X
+# Contributing to EmoCare 24X
 
 **Access:** you're a collaborator on your own GitHub account (no shared creds). Clone:
 

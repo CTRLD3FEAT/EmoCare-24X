@@ -716,3 +716,44 @@ html:not([lang='en']) .landing-hero h1 {
     height: 1.9rem;
   }
 }
+
+/* Glow effect for pages - inspired by voice tab */
+.glow {
+  position: relative;
+  overflow: hidden;
+}
+
+.glow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), hsl(var(--teal) / 0.3) 0%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease, transform 0.3s ease;
+  z-index: -1;
+  transform: scale(0.95);
+}
+
+.glow:hover::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.glow:active::before {
+  opacity: 0.5;
+  transform: scale(0.98);
+}
+
+/* Chat header glow effect */
+.chat-header-glow {
+  background: linear-gradient(135deg, hsl(var(--surface)) 0%, hsl(var(--sand)) 100%);
+  border-radius: 1.5rem;
+  padding: 0.5rem;
+  margin: -0.5rem;
+}
+
+.chat-header-glow:hover {
+  box-shadow: 0 0 20px hsl(var(--teal) / 0.3), 0 0 40px hsl(var(--teal) / 0.15);
+}

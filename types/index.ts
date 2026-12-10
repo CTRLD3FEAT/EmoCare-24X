@@ -1,5 +1,5 @@
 /**
- * Core TypeScript types for the 24X Suicide Prevention System
+ * Core TypeScript types for the EmoCare 24X Suicide Prevention System
  */
 
 // Language support

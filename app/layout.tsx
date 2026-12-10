@@ -30,7 +30,7 @@ const notoTamil = localFont({
 })
 
 export const metadata: Metadata = {
-  title: '24X — 24/7 Crisis & Mental Health Support | Sri Lanka',
+  title: 'EmoCare 24X — 24/7 Crisis & Mental Health Support | Sri Lanka',
   description:
     'Get immediate, confidential mental health support in Sinhala, Tamil, or English. ' +
     'You are not alone. Help is available right now.',
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
     'mental health help',
     'Sinhala crisis hotline',
     'Tamil counselling',
-    '24X',
+    'EmoCare 24X',
     'Samaritans Sri Lanka',
     'NIMH Sri Lanka',
   ],

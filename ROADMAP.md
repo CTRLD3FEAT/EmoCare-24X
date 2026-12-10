@@ -1,4 +1,4 @@
-# 24X — Roadmap
+# EmoCare 24X — Roadmap
 
 A living document. Anything that lands on `main` via a merged PR updates this file —
 edit the status marker, don't just add a new note.
@@ -77,7 +77,7 @@ Feature-phone reach (~40% of the country), no data required.
 
 ## Long-term / institutional
 
-- [ ] **Ministry of Health / NIMH partnership path** — position 24X as digitising access to existing public services, not replacing them
+- [ ] **Ministry of Health / NIMH partnership path** — position EmoCare 24X as digitising access to existing public services, not replacing them
 - [ ] **Community resource curation** — a maintained, culturally-reviewed resource corpus
 - [ ] **Outcomes tracking** — anonymised follow-up to measure whether reach actually improves
 

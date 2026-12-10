@@ -46,6 +46,16 @@ const config: Config = {
         'risk-moderate': 'hsl(var(--risk-moderate) / <alpha-value>)',
         'risk-high': 'hsl(var(--risk-high) / <alpha-value>)',
         'risk-critical': 'hsl(var(--risk-critical) / <alpha-value>)',
+        // CSS custom properties for Enterprise dark palette from EmoCare 24X UI Redesign PDF
+        // These are referenced via var(--page), var(--panel), etc. in CSS
+        '--page': '#141D21',
+        '--panel': '#1B272C',
+        '--border': '#314145',
+        '--teal': '#46B0A9',
+        '--bright-teal': '#7BD5CB',
+        '--mint': '#7BD5CB',
+        '--mint-foreground': '#000000',
+        '--brown': '#8D7B5C',
       },
       fontFamily: {
         sans: [

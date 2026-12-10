@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
     const ragContext = await retrieveContext(callerText, language, analysis.riskTier)
     const prosodyGuidance = formatProsodyGuidance(validCue)
     const contextString = [
-      'Voice call context: Caller is speaking live on a 24X voice call in Sri Lanka. Keep the reply warm, natural to hear aloud, and concise.',
+      'Voice call context: Caller is speaking live on an EmoCare 24X voice call in Sri Lanka. Keep the reply warm, natural to hear aloud, and concise.',
       prosodyGuidance,
       formatRAGContextForLLM(ragContext, analysis),
     ]
